@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { requireRole } from "@/lib/auth/require-admin";
-import { summarize } from "@/lib/seh-kirim/core";
+import { searchRows, summarize } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   await requireRole("SUPER_ADMIN");
   const params = new URL(request.url).searchParams;
   const source = params.get("src") === "ucs" ? "UCS" : "SEH", month = sehMonth(params.get("month") ?? undefined);
-  const rows = (await getSehRows(source, month)).filter(row => !row.void);
+  const rows = searchRows(await getSehRows(source, month), params.get("q") ?? undefined).filter(row => !row.void);
   // Excel has no time zone: write the Tashkent wall-clock date.
   const local = (date: Date) => new Date(date.getTime() + 5 * 3_600_000);
   const workbook = new ExcelJS.Workbook();

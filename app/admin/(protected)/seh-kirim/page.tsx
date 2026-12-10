@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
-import { DEFAULT_CHATS, monthList, summarize, type Source } from "@/lib/seh-kirim/core";
+import { DEFAULT_CHATS, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import { SehSearch } from "./search";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
 // "Telegram tarixini yuklash" reads every message (AI, 8 at a time) inside its server action.
 export const maxDuration = 300;
-type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string };
+type Search = { q?: string; src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -25,12 +26,13 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const search = await searchParams;
   const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
   const month = sehMonth(search.month);
-  const [rows, settings, first] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
+  const [all, settings, first] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
   const query = (patch: Partial<Search>) => {
-    const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
+    const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, q: search.q, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
   };
   const imported = /^\d+-\d+-\d+-\d+$/.test(search.import ?? "") ? search.import!.split("-") : null;
+  const rows = searchRows(all, search.q);
   const open = rows.filter(row => !row.kirimAt && !row.void);
   const shown = rows.filter(row => (!search.pending || (!row.kirimAt && !row.void)) && (!search.name || row.normName === search.name));
   const totals = summarize(rows, source);
@@ -45,9 +47,10 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     <nav className="sk-bar" aria-label="Filtrlar">
       {(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}
+      <SehSearch key={search.q ?? ""} value={search.q ?? ""} base={query({ q: undefined })}/>
       <Link href={query({ pending: search.pending ? undefined : "1" })} className={`sk-push${search.pending ? " on" : ""}`}>Kirim qilinmagan ({open.length})</Link>
       <details className="sk-month"><summary>{MONTH_NAMES[monthNo - 1]} {year} ▾</summary><div>{months.map(item => <Link key={item.key} href={query({ month: item.key })} className={item.key === month.key ? "on" : ""}>{item.label}</Link>)}</div></details>
-      <a href={`/admin/seh-kirim/export?src=${tabKey}&month=${month.key}`}>📥 Excel</a>
+      <a href={`/admin/seh-kirim/export?src=${tabKey}&month=${month.key}${search.q ? `&q=${encodeURIComponent(search.q)}` : ""}`}>📥 Excel</a>
     </nav>
     {search.name && <p className="sk-filter">Filtr: <b>{totals.find(total => total.normName === search.name)?.name ?? search.name}</b> <Link href={query({ name: undefined, pending: undefined })}>✕ olib tashlash</Link></p>}
 
