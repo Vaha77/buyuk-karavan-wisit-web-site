@@ -166,11 +166,8 @@ export function summarize(rows: SummaryRow[], source: Source) {
 }
 
 type Db = Pick<PrismaClient, "siteSettings" | "sehMessage" | "sehItem" | "$transaction">;
-/** A kirim price (USD per unit, "1 450,5" allowed): a number > 0 that fits Decimal(14,2), else null. */
-export function parsePrice(raw: unknown) {
-  const price = Math.round(Number(String(raw ?? "").replace(/\s/g, "").replace(",", ".")) * 100) / 100;
-  return price > 0 && price < 1e10 ? price : null;
-}
+import { parsePrice } from "./price";
+export { parsePrice };
 /** "Kirim qildim" with its price (kirimSum = qty × price) / its undo (price and sum cleared too); pressing twice changes nothing;
  *  a missing or bad price saves nothing ({ count: 0 }). */
 export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown) {
@@ -215,7 +212,7 @@ export async function sehStats(db: Pick<PrismaClient, "sehItem">, { source, from
     daily.set(day, (daily.get(day) ?? 0) + amount);
     if (!row.kirimAt) { pending++; if (price.has(row.normName)) value = (value ?? 0) + amount * price.get(row.normName)!; }
     if (kind !== "all" && unitKind !== kind) continue;
-    if (row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z")) {
+    if (unitKind !== "QISM" && row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z")) {
       const bar = motors.get(row.motorHp) ?? { hp: row.motorHp, G: 0, Z: 0 };
       bar[row.motorType] += amount;
       motors.set(row.motorHp, bar);

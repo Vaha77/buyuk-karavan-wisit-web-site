@@ -359,7 +359,7 @@ test("kirim with a price: 0 / empty / text → nothing saved; 1450 × 1 → sum 
   assert.deepEqual(items.map(item => [item.qty, item.kirimAt, item.kirimPrice, item.kirimSum]), [[1, null, null, null], [3, null, null, null]]);
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
   assert.match(actions, /setKirim\(getDb\(\), text\(form, "id"\), user\.id, text\(form, "on"\) === "1", text\(form, "price"\)\)/);
-  assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="price" type="number"/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="price" type="text" inputMode="decimal"/);
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx");
   assert.match(page, /query\(\{ view: "stat" \}\)[\s\S]*\{stat \? <>[\s\S]*<SehStats source=\{source\} period=\{search\.period \?\? "month"\} query=\{\{ src: tabKey, view: "stat"/);
 });

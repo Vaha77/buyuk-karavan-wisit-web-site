@@ -1,6 +1,7 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { gsap, reducedMotion } from "@/lib/motion";
+import { parsePrice } from "@/lib/seh-kirim/price";
 import { toggleKirimAction } from "./actions";
 
 /** A bottom toast outside React: it must outlive the row (with ?status=pending the row leaves after revalidation). */
@@ -19,7 +20,7 @@ const usd = (value: number | null) => value === null ? "—" : `$${value.toLocal
  *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ shows at once; the counts follow on revalidation. */
 export function KirimForm({ id, name, qty, price: saved, sum, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; done: string | null; title?: string }) {
   const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
-  const [price, setPrice] = useState(""), [bad, setBad] = useState(false), typed = Number(price) > 0 ? Number(price) : null;
+  const [price, setPrice] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
   const live = typed === null ? null : Math.round(qty * typed * 100) / 100;
   const submit = (data: FormData) => {
     const kirim = !done;
@@ -41,7 +42,7 @@ export function KirimForm({ id, name, qty, price: saved, sum, done, title }: { i
   return <>
     <td data-label="Narx (1 dona)">
       {on ? <span className="sk-money">{usd(saved ?? typed)}</span>
-        : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="number" step=".01" min=".01" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
+        : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="text" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
     </td>
     <td data-label="Summa" className="r sk-money">{usd(on ? sum ?? live : live)}</td>
     <td data-label="Kirim" className="c">
