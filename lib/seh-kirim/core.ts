@@ -111,6 +111,13 @@ export async function parseMessage(text: string, sentAt: Date, analyze?: (text: 
   }
 }
 
+/** The month picker: from the first month with rows (or the open one) up to the current month, newest first — never a future month. */
+export function monthList(first: string | null, open: string, current: string) {
+  const start = [first ?? current, open].sort()[0], keys: string[] = [];
+  for (let [year, month] = current.split("-").map(Number); `${year}-${String(month).padStart(2, "0")}` >= start; month === 1 ? (year--, month = 12) : month--) keys.push(`${year}-${String(month).padStart(2, "0")}`);
+  return keys;
+}
+
 type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
 /** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
 export function summarize(rows: SummaryRow[], source: Source) {

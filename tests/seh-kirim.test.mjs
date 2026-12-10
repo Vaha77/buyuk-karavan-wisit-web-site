@@ -279,3 +279,21 @@ test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a 
   assert.equal(messages[0].parseStatus, "OK");
   assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0 });
 });
+
+test("month picker: first month with rows → current month, never a future one", () => {
+  assert.deepEqual(core.monthList("2026-10", "2026-12", "2026-12"), ["2026-12", "2026-11", "2026-10"]);
+  assert.deepEqual(core.monthList(null, "2026-12", "2026-12"), ["2026-12"]);
+  assert.deepEqual(core.monthList("2026-11", "2027-03", "2026-12"), ["2026-12", "2026-11"]);
+  assert.deepEqual(core.monthList("2025-12", "2026-01", "2026-01"), ["2026-01", "2025-12"]);
+});
+
+test("sidebar: \"Seh oldi-berdi\" after Kassa only in the Super Admin Do‘kon block, with the open-rows badge", async () => {
+  const shell = await source("components/admin/admin-shell.tsx");
+  const block = shell.slice(shell.indexOf('user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon"'), shell.indexOf("</NavFold>}{groups.map"));
+  assert.ok(block.length > 0);
+  assert.ok(block.indexOf('href="/admin/seh-kirim"') > block.indexOf('href="/admin/kassa"'));
+  assert.match(block, /sehKirimBadge > 0 && <span className="admin-nav-badge is-count">/);
+  // Outside that block (what a SELLER sees) there is no sidebar link to it; the page itself is Super Admin only.
+  assert.doesNotMatch(shell.replace(block, ""), /href="\/admin\/seh-kirim"/);
+  assert.match(await source("lib/admin/shell-data.ts"), /user\.role === "SUPER_ADMIN" \? Prisma\.sql`\(SELECT count\(\*\) FROM "SehItem"/);
+});
