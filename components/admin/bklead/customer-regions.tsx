@@ -86,7 +86,7 @@ export function CustomerRegions({ stats }: { stats: RegionStats }) {
               const stat = byCode.get(area.code);
               if (!stat || (area.point && !stat.customers)) return null;
               // "!" (no customers) only for Uzbekistan, the home market; elsewhere the area just stays uncoloured.
-              if (!stat.customers) return countryOf(area.code) !== "UZ" ? null : <g key={area.code} aria-hidden="true" className="bk-map-attention"><circle cx={area.x} cy={area.y} r={8 * s} fill="#ecc96b" stroke="#07070d" strokeWidth={1.5 * s}/><text x={area.x} y={area.y + 4 * s} textAnchor="middle">!</text></g>;
+              if (!stat.customers) return countryOf(area.code) !== "UZ" ? null : <g key={area.code} aria-hidden="true" className="bk-map-attention"><circle cx={area.x} cy={area.y} r={8 * s} fill="#ecc96b" stroke="var(--bg)" strokeWidth={1.5 * s}/><text x={area.x} y={area.y + 4 * s} textAnchor="middle">!</text></g>;
               if (area.small || area.point) return <Callout key={area.code} x={area.x} y={area.y} text={calloutText(stat)} s={s} view={zoom.box}/>;
               const tone = tones[area.code] ?? "none", light = tone === "b2" || tone === "b3" || tone === "none";
               return <g key={area.code}>
@@ -256,7 +256,7 @@ function MorphChart({ values, highlight, highlightName, labels }: { values: numb
       <path d={`${line} L${X(n - 1)},${B} L${L},${B}Z`} fill="url(#bk-rep-area)"/>
       <path d={line} fill="none" strokeWidth={3} strokeLinecap="round" style={{ stroke: "var(--bk-b1)" }}/>
       {shown?.hs && highlight && <path d={smooth(shown.hs.map((y, i) => [X(i), y]), B)} fill="none" strokeWidth={3} strokeDasharray="7 5" strokeLinecap="round" style={{ stroke: "#22d3ee" }}/>}
-      {ys.map((y, i) => <circle key={i} cx={X(i)} cy={y} r={tip === i ? 6 : 4} strokeWidth={2.5} style={{ fill: "#07070d", stroke: "var(--bk-b1)" }}/>)}
+      {ys.map((y, i) => <circle key={i} cx={X(i)} cy={y} r={tip === i ? 6 : 4} strokeWidth={2.5} style={{ fill: "var(--bg)", stroke: "var(--bk-b1)" }}/>)}
       {tip !== null && <line x1={X(tip)} x2={X(tip)} y1={T} y2={B} className="bk-dyn-grid" strokeDasharray="3 3"/>}
       {values.map((_, i) => <rect key={i} x={X(i) - slot / 2} y={T} width={slot} height={B - T + 24} fill="transparent" onPointerEnter={() => setTip(i)} onPointerDown={() => setTip(i)}/>)}
     </svg>

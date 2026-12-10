@@ -35,7 +35,7 @@ export function WeeklyLines({ weeks, label, unit = "lid" }: { weeks: Array<{ lab
     <path d={line("calculations")} fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinejoin="round"/>
     {weeks.map((week, index) => index % 2 === 0 && <text key={week.label} x={x(index)} y={height - 6} textAnchor="middle">{week.label}</text>)}
     {last && <g>
-      <circle cx={lastX} cy={y(last.leads)} r="4.5" fill="#07070d" stroke="var(--chart-bar)" strokeWidth="2"/><circle cx={lastX} cy={y(last.calculations)} r="4" fill="#07070d" stroke="#22d3ee" strokeWidth="2"/>
+      <circle cx={lastX} cy={y(last.leads)} r="4.5" fill="var(--bg)" stroke="var(--chart-bar)" strokeWidth="2"/><circle cx={lastX} cy={y(last.calculations)} r="4" fill="var(--bg)" stroke="#22d3ee" strokeWidth="2"/>
       <rect x={lastX - tagWidth - 2} y={y(last.leads) - 30} width={tagWidth} height="20" rx="6" fill="#12121c" stroke="rgba(255,255,255,.09)"/><text x={lastX - 2 - tagWidth / 2} y={y(last.leads) - 16} textAnchor="middle" style={{ fill: "#fff", fontWeight: 700 }}>{formatInt(last.leads)} {unit}</text>
     </g>}
   </svg>;
@@ -103,7 +103,7 @@ export function DailyLines({ days, series, label, dayLabel }: { days: string[]; 
       {days.map((day, index) => index % every === 0 || index === count - 1 ? <text key={day} x={x(index)} y={height - 6} textAnchor="middle">{dayLabel(day)}</text> : null)}
       {series.map((item, index) => <g key={item.name}>
         <path d={item.values.map((value, day) => `${day ? "L" : "M"}${x(day).toFixed(1)} ${y(value).toFixed(1)}`).join("")} fill="none" stroke={SERIES_COLORS[index]} strokeWidth="2" strokeLinejoin="round"/>
-        {count <= 31 && item.values.map((value, day) => <circle key={day} cx={x(day)} cy={y(value)} r="3" fill="#07070d" stroke={SERIES_COLORS[index]} strokeWidth="1.5"><title>{`${item.name}, ${dayLabel(days[day])}: ${formatInt(value)}`}</title></circle>)}
+        {count <= 31 && item.values.map((value, day) => <circle key={day} cx={x(day)} cy={y(value)} r="3" fill="var(--bg)" stroke={SERIES_COLORS[index]} strokeWidth="1.5"><title>{`${item.name}, ${dayLabel(days[day])}: ${formatInt(value)}`}</title></circle>)}
       </g>)}
     </svg>
     <figcaption className="bk-legend" style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12 }}>{series.map((item, index) => <span key={item.name} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: SERIES_COLORS[index], display: "inline-block" }}/>{item.name}</span>)}</figcaption>

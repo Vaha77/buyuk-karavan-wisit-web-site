@@ -5,10 +5,6 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 type Tone = "ok" | "wait" | "info" | "gold" | "red";
 const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(" ");
 
-export function AuroraBackground() {
-  return <div className="aurora" aria-hidden="true"><i/><i/><i/></div>;
-}
-
 /** `blur` only for nav, sidebar and hero cards — list cards stay translucent for phone scrolling. */
 export function GlassCard({ blur, reveal, className, ...props }: ComponentProps<"div"> & { blur?: boolean; reveal?: boolean }) {
   return <div className={cx(blur ? "glass glass-blur" : "glass", reveal && "rv", className)} {...props}/>;

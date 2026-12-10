@@ -81,7 +81,7 @@ export function RegionMap({ rows, tips }: Props) {
           })}
           {map.regions.map(region => {
             const count = counts[region.code] ?? 0, tone = tones[region.code] ?? "none";
-            if (region.point) return <g key={region.code}><circle cx={region.x} cy={region.y} r="5" fill={TONE_FILL[count ? tone : "none"]} stroke="#07070d" strokeWidth="1"/>{count > 0 && <Callout x={region.x} y={region.y} text={`${shortName(region.code)} ${formatInt(count)}`}/>}</g>;
+            if (region.point) return <g key={region.code}><circle cx={region.x} cy={region.y} r="5" fill={TONE_FILL[count ? tone : "none"]} stroke="var(--bg)" strokeWidth="1"/>{count > 0 && <Callout x={region.x} y={region.y} text={`${shortName(region.code)} ${formatInt(count)}`}/>}</g>;
             if (!count) return null;
             if (region.small) return <Callout key={region.code} x={region.x} y={region.y} text={`${shortName(region.code)} ${formatInt(count)}`}/>;
             const light = tone === "b2" || tone === "b3" || tone === "none";
