@@ -311,6 +311,20 @@ test("search: \"dd 160\" finds only DD-160A / DD 160 A rows, Oy yakuni and Excel
   assert.deepEqual(core.searchRows(rows, "chillerga").map(item => item.id), ["f"]); // the original text
   assert.equal(core.searchRows(rows, "  ").length, rows.length);
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
-  assert.match(page, /const rows = searchRows\(all, search\.q\);[\s\S]*const totals = summarize\(rows, source\)/);
+  assert.match(page, /const found = searchRows\(all, search\.q\)[\s\S]*const totals = summarize\(rows, source\)/);
   assert.match(excel, /searchRows\(await getSehRows\(source, month\), params\.get\("q"\)/);
+});
+
+test("status buttons: 10 rows (6 done, 4 pending) → 10/6/4; status filters the rows and Oy yakuni; q changes the counts", async () => {
+  const rows = Array.from({ length: 10 }, (_, index) => ({ id: `r${index}`, source: "SEH", name: index < 3 ? "DD-160A" : "Imperial 10G", normName: core.normName(index < 3 ? "DD-160A" : "Imperial 10G"), person: "Tohir aka", qty: 1, direction: "OUT", kirimAt: index < 6 ? new Date() : null, message: { id: `m${index}`, text: "" } }));
+  rows.push({ ...rows[9], id: "void", void: true }); // void / deleted: never counted
+  assert.deepEqual(core.kirimCounts(rows), { all: 10, done: 6, pending: 4 });
+  assert.equal(core.byStatus(rows, "pending").length, 4);
+  assert.equal(core.byStatus(rows, "done").length, 6);
+  assert.equal(core.byStatus(rows, undefined).length, 11);
+  assert.deepEqual(core.summarize(core.byStatus(rows, "pending"), "SEH").map(total => [total.name, total.out, total.kirim]), [["Imperial 10G", 4, 0]]);
+  assert.deepEqual(core.kirimCounts(core.searchRows(rows, "dd 160")), { all: 3, done: 3, pending: 0 });
+  const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
+  assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)[\s\S]*const totals = summarize\(rows, source\)/);
+  assert.match(excel, /byStatus\(searchRows\(await getSehRows\(source, month\), params\.get\("q"\) \?\? undefined\), params\.get\("status"\)/);
 });

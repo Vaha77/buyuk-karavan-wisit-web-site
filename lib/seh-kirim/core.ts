@@ -129,6 +129,16 @@ export function searchRows<T extends { name: string; normName: string; person: s
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
 
+type KirimRow = { kirimAt: Date | null; void?: boolean };
+/** "Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan" counts (void / deleted rows left out; Jami = done + pending). */
+export function kirimCounts(rows: KirimRow[]) {
+  const live = rows.filter(row => !row.void), done = live.filter(row => row.kirimAt).length;
+  return { all: live.length, done, pending: live.length - done };
+}
+/** The rows of one ?status= button: done / pending (both without void rows), anything else = all. */
+export const byStatus = <T extends KirimRow>(rows: T[], status?: string) =>
+  status === "done" || status === "pending" ? rows.filter(row => !row.void && !!row.kirimAt === (status === "done")) : rows;
+
 type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
 /** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
 export function summarize(rows: SummaryRow[], source: Source) {
