@@ -63,6 +63,21 @@ test("Kimga ko‘p sotildi: TOP-5 by qty then $, case merged, no-buyer rows skip
   assert.deepEqual(stats.toStatRows([{ ...base, docDate: new Date("2026-12-01T00:00:00Z"), qty: "2", isReturn: false, buyer: "Anvar", kirimSum: "12.5" }])[0].sum, 12.5);
 });
 
+test("Kimga ko‘p sotildi: historical and unpriced rows count ($0); separate Mijoz / Soni / Summa cells; Excel sheet; loadStats has no kirim/price/historical filter", async () => {
+  const rows = stats.toStatRows([
+    { ...base, docDate: new Date("2026-12-01T00:00:00Z"), qty: "2", isReturn: false, buyer: "Adhamboy aka 2777", kirimSum: null },
+    { ...base, docDate: new Date("2026-12-02T00:00:00Z"), qty: "1", isReturn: false, buyer: "Adhamboy aka 2777", kirimSum: "40" },
+  ]);
+  assert.deepEqual(stats.topBuyers(rows), [{ buyer: "Adhamboy aka 2777", qty: 3, sum: 40 }]);
+  assert.equal(stats.topBuyers(Array.from({ length: 7 }, (_, at) => row("2026-12", 1, { buyer: `B${at}` })), Infinity).length, 7);
+  let where;
+  await stats.loadStats({ sehItem: { findMany: async query => { where ??= query.where; return []; } } }, "SEH", stats.statsPeriod({ period: "all" }, now));
+  assert.deepEqual(Object.keys(where).sort(), ["OR", "counted", "message", "source"]);
+  const { readFile } = await import("node:fs/promises"), read = file => readFile(new URL(`../app/admin/(protected)/seh-kirim/${file}`, import.meta.url), "utf8");
+  assert.match(await read("stats.tsx"), /<th>Mijoz<\/th><th className="r">Soni<\/th><th className="r">Summa<\/th>[\s\S]*<td className="st-who">\{item\.buyer\}<\/td><td className="r">\{formatCount\(item\.qty\)\} ta<\/td><td className="r">\{usd\(item\.sum\)\}<\/td>/);
+  assert.match(await read("stats-export/route.ts"), /sheet\("Kimga sotildi", [^,]+, \["Mijoz", "Soni", "Summa"\], topBuyers\(rows, Infinity\)/);
+});
+
 test("UCS: families, A/T merged (variant filter), kimga, other, UCS'ga kelgan", () => {
   const months = ["2026-11", "2026-12"];
   const ucs = (month, qty, family, size, variant, party) => row(month, qty, { family, modelSize: size, modelVariant: variant, party });

@@ -292,6 +292,33 @@ test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a 
   assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /renorm=\$\{reparsed\}-\$\{renamed\}\$\{finished \? "" : "-more"\}/);
 });
 
+test("💰 Summa: the tab + month + q rows (status ignored), void out, narxi yozilgan count", async () => {
+  const row = (id, source, name, kirimSum, extra = {}) => ({ id, source, name, normName: core.normName(name), person: null, qty: 1, direction: "OUT", kirimAt: kirimSum === undefined ? null : new Date(), kirimSum: kirimSum ?? null, message: { id: id, text: "" }, ...extra });
+  // getSehRows reads one tab and one month, so `found` never mixes Seh and UCS; the page passes `found`, not the status rows.
+  const seh = [row("a", "SEH", "DD-160A", 600), row("b", "SEH", "Imperial 10G", 83), row("c", "SEH", "Imperial 10G", null), row("d", "SEH", "DD-160A"), row("v", "SEH", "DD-160A", 999, { void: true })];
+  assert.deepEqual(core.kirimCounts(seh), { all: 4, done: 3, pending: 1, sum: 683, priced: 2 });
+  assert.deepEqual([core.kirimCounts(core.searchRows(seh, "dd 160")).sum, core.kirimCounts(core.searchRows(seh, "dd 160")).priced], [600, 1]);
+  assert.equal((await import("../lib/seh-kirim/price.ts")).usd(683), "$683.00");
+  const page = await source("app/admin/(protected)/seh-kirim/page.tsx");
+  assert.match(page, /getSehRows\(source, month\)/);
+  assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)/);
+  assert.match(page, /<div className="sk-kpi sum" data-card><small>💰 Summa<\/small> <b>\{usd\(counts\.sum\)\}<\/b><span>narxi yozilgan: \{counts\.priced\} ta<\/span><\/div>/);
+});
+
+test("date typo: a date far before the message (\"03.06\" in a 03.07 message) → the message's day; renormalize fixes old rows, not hand-fixed ones", async () => {
+  const sentAt = at("2025-07-03T07:00:00Z");
+  assert.deepEqual(brief(core.parseText("03.06\nA1 = 1ta\nTohir aka oldi", sentAt)), [["2025-07-03", "A1", 1, "dona", "OUT", "Tohir aka"]]);
+  assert.equal(day(core.parseText("29.06\nA1 = 1ta\nTohir aka oldi", sentAt).items[0].docDate), "2025-06-29"); // a few days back stays
+  assert.equal(day((await core.parseMessage("03.06\nA1 = 1ta\nTohir aka oldi", sentAt, async () => [{ date: "03.06", name: "A1", qty: 1, unit: "dona", direction: "OUT", person: "Tohir aka" }])).items[0].docDate), "2025-07-03");
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  await deliver(bot, update(-4868250461, "A1 = 1ta\nB2 = 1ta\nTohir aka oldi", { date: sentAt.getTime() / 1000 }));
+  const old = new Date("2025-06-02T19:00:00Z"); // as the old parser stored "03.06"
+  Object.assign(items[0], { docDate: old }); Object.assign(items[1], { docDate: old, manualEdited: true });
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 1, done: true });
+  assert.deepEqual(items.map(item => day(item.docDate)), ["2025-07-03", "2025-06-03"]);
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
+});
+
 test("month picker: first month with rows → current month, never a future one", () => {
   assert.deepEqual(core.monthList("2026-10", "2026-12", "2026-12"), ["2026-12", "2026-11", "2026-10"]);
   assert.deepEqual(core.monthList(null, "2026-12", "2026-12"), ["2026-12"]);
@@ -330,15 +357,15 @@ test("search: \"dd 160\" finds only DD-160A / DD 160 A rows, Oy yakuni and Excel
 test("status buttons: 10 rows (6 done, 4 pending) → 10/6/4; status filters the rows and Oy yakuni; q changes the counts", async () => {
   const rows = Array.from({ length: 10 }, (_, index) => ({ id: `r${index}`, source: "SEH", name: index < 3 ? "DD-160A" : "Imperial 10G", normName: core.normName(index < 3 ? "DD-160A" : "Imperial 10G"), person: "Tohir aka", qty: 1, direction: "OUT", kirimAt: index < 6 ? new Date() : null, message: { id: `m${index}`, text: "" } }));
   rows.push({ ...rows[9], id: "void", void: true }); // void / deleted: never counted
-  assert.deepEqual(core.kirimCounts(rows), { all: 10, done: 6, pending: 4 });
+  assert.deepEqual(core.kirimCounts(rows), { all: 10, done: 6, pending: 4, sum: 0, priced: 0 });
   assert.equal(core.byStatus(rows, "pending").length, 4);
   assert.equal(core.byStatus(rows, "done").length, 6);
   assert.equal(core.byStatus(rows, undefined).length, 11);
   assert.deepEqual(core.summarize(core.byStatus(rows, "pending"), "SEH").map(total => [total.name, total.out, total.kirim]), [["Imperial 10G", 4, 0]]);
-  assert.deepEqual(core.kirimCounts(core.searchRows(rows, "dd 160")), { all: 3, done: 3, pending: 0 });
+  assert.deepEqual(core.kirimCounts(core.searchRows(rows, "dd 160")), { all: 3, done: 3, pending: 0, sum: 0, priced: 0 });
   // A "$" line / oil / kompressorsiz (counted: false) never waits for kirim: not pending, not in Oy yakuni.
   const priced = [...rows, { ...rows[9], id: "price", name: "10G", normName: "10g", counted: false }];
-  assert.deepEqual(core.kirimCounts(priced), { all: 10, done: 6, pending: 4 });
+  assert.deepEqual(core.kirimCounts(priced), { all: 10, done: 6, pending: 4, sum: 0, priced: 0 });
   assert.equal(core.byStatus(priced, "pending").length, 4);
   assert.ok(core.summarize(priced, "SEH").every(total => total.normName !== "10g"));
   assert.match(await source("lib/admin/shell-data.ts"), /i\.direction = 'OUT' AND i\.counted AND i\."kirimAt" IS NULL/);
@@ -400,7 +427,11 @@ test("kirim with a buyer: saved trimmed (≤120), empty → null, undo / a qty e
   assert.equal(items[0].buyer.length, 120);
   assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /kirimPrice: null, kirimSum: null, buyer: null \} : \{\}\)/);
   assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="buyer" type="text"[^>]*list="sk-buyers" maxLength=\{120\}/);
-  assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /header: "Kimga \/ izoh", key: "buyer"/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /header: "Mijoz \/ izoh", key: "buyer"/);
+  const form = await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), page = await source("app/admin/(protected)/seh-kirim/page.tsx");
+  assert.match(form, /placeholder="Kimga sotildi yoki izoh"/);
+  assert.match(form, /\{on \? <span className="sk-buyer">\{buyer \?\? who\.trim\(\)\}<\/span>/); // shown at once, before revalidation
+  assert.match(page, /<th>\{tab\.who\}<\/th><th>Narx \(1 dona\)<\/th><th>Mijoz \/ izoh<\/th>/);
 });
 
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
+import { usd } from "@/lib/seh-kirim/price";
 import { getBuyerNames, getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
 import { StatCounter } from "@/components/ui/aurora";
@@ -67,6 +68,8 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
       <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <StatCounter value={counts.done}/></Link>
       <Link href={query({ status: "pending" })} className={`sk-kpi pending${status === "pending" ? " on" : ""}`} aria-current={status === "pending" ? "true" : undefined} data-card><small>⏳ Kirim qilinmagan</small> <StatCounter value={counts.pending}/></Link>
+      {/* Static: the tab + month + q rows (counts' `found`), whatever the status button; exact cents, so no count-up. */}
+      <div className="sk-kpi sum" data-card><small>💰 Summa</small> <b>{usd(counts.sum)}</b><span>narxi yozilgan: {counts.priced} ta</span></div>
     </nav>
     <div className="sk-panel">
     <nav className="sk-bar" aria-label="Filtrlar">
@@ -78,7 +81,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {search.name && <p className="sk-filter">Filtr: <b>{totals.find(total => total.normName === search.name)?.name ?? search.name}</b> <Link href={query({ name: undefined, status: undefined })}>✕ olib tashlash</Link></p>}
 
     <div className="sk-wrap"><table className="sk-table sk-list">
-      <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th>Narx (1 dona)</th><th>Kimga / izoh</th><th className="r">Summa</th><th className="c">Kirim</th></tr></thead>
+      <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th>Narx (1 dona)</th><th>Mijoz / izoh</th><th className="r">Summa</th><th className="c">Kirim</th></tr></thead>
       <tbody>
         {shown.map(row => <tr key={row.id} className={row.void ? "void" : row.kirimAt ? "ok" : "no row-pending"}>
           <td data-label="Sana">{ddmm(row.docDate)} {time(row.message.sentAt)}</td>
@@ -93,7 +96,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           </td>
           <td data-label="Soni" className="c">{qty(row.qty, row.unit)}</td>
           <td data-label={tab.who}>{row.person ?? "—"}</td>
-          {row.void ? <><td data-label="Narx (1 dona)">—</td><td data-label="Kimga / izoh">—</td><td data-label="Summa" className="r">—</td><td data-label="Kirim" className="c"><span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span></td></>
+          {row.void ? <><td data-label="Narx (1 dona)">—</td><td data-label="Mijoz / izoh">—</td><td data-label="Summa" className="r">—</td><td data-label="Kirim" className="c"><span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span></td></>
             : <KirimForm id={row.id} name={row.name} qty={row.qty} price={row.kirimPrice} sum={row.kirimSum} buyer={row.buyer} done={row.kirimAt ? `✓ ${ddmm(row.kirimAt)}` : null} title={row.kirimAt ? `${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish` : undefined}/>}
         </tr>)}
         {!shown.length && <tr><td colSpan={8} className="sk-empty">Bu oyda yozuv yo‘q.</td></tr>}

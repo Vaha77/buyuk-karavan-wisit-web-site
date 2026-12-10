@@ -55,6 +55,8 @@
 .st-table thead th{color:var(--mut);font-weight:600;font-size:12px}
 .st-table tbody th{font-weight:700}
 .st-table .r{text-align:right}
+/* Kimga ko‘p sotildi: Mijoz takes the room (wraps), Soni / Summa narrow, right-aligned, spaced off the name. */
+.st-buyers .st-who{width:100%;white-space:normal;overflow-wrap:anywhere}.st-buyers .r{padding-left:24px;font-variant-numeric:tabular-nums}
 .st-heat th,.st-heat td{padding:6px 8px;border:1px solid var(--bd);text-align:center;white-space:nowrap;min-width:40px}
 .st-heat thead th{color:var(--mut);font-weight:600;font-size:12px}
 .st-heat th:first-child{position:sticky;left:0;z-index:1;background:var(--s1);text-align:left;font-weight:700}

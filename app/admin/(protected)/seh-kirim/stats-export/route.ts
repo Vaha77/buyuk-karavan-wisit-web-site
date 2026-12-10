@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
-import { FAMILIES, FAMILY_LABEL, loadStats, monthLabel, sehMotorStats, statsPeriod, ucsStats, type Line } from "@/lib/seh-kirim/stats";
+import { FAMILIES, FAMILY_LABEL, loadStats, monthLabel, sehMotorStats, statsPeriod, topBuyers, ucsStats, type Line } from "@/lib/seh-kirim/stats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +64,7 @@ export async function GET(request: Request) {
     sheet("Berildi — boshqa", "Berilgan: motor, ventilyator va b.", head(["Model"]), monthly(ucs.other));
     sheet("Keldi (UCS'ga)", "Bizdan UCS'ga kelgan: motor, resiver, ventilyator", head(["Model"]), monthly(ucs.came));
   }
+  sheet("Kimga sotildi", "Kimga sotildi (mijoz bo'yicha)", ["Mijoz", "Soni", "Summa"], topBuyers(rows, Infinity).map(item => [item.buyer, item.qty, item.sum]));
   const buffer = await workbook.xlsx.writeBuffer();
   return new Response(new Uint8Array(buffer as ArrayBuffer), { headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${source === "SEH" ? "seh-motor" : "ucs"}-statistika-${months[0]}_${months.at(-1)}.xlsx"`, "cache-control": "private, no-store" } });
 }

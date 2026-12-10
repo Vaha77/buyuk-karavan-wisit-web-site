@@ -34,7 +34,7 @@
 /* Buttons, chips, badges */
 .bk-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 14px;border:1px solid var(--bk-border);border-radius:var(--r-btn);background:var(--card2);color:var(--bk-text);font:inherit;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
 .bk-btn:hover{border-color:var(--bd)}.bk-btn.is-primary{background:var(--lime);border-color:transparent;color:var(--ink);box-shadow:0 8px 22px rgba(215,243,74,.35)}.bk-btn:disabled{opacity:.55;cursor:not-allowed}
-.bk .bk-btn.is-primary{color:var(--tx)}
+.bk .bk-btn.is-primary{color:var(--ink)}
 .bk-icon-btn{width:32px;height:32px;padding:0;min-height:0}
 .bk-chips{display:flex;flex-wrap:wrap;gap:8px}
 .bk-chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border:1px solid var(--bk-border);border-radius:999px;background:var(--card);color:var(--mut);font:inherit;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer}

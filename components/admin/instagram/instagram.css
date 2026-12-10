@@ -134,7 +134,7 @@
 .igs-thumb img+i{padding:0 3px;border-radius:4px;background:color-mix(in srgb,var(--bg) 75%,transparent)}
 .igs-growth-wrap{display:flex;flex-direction:column;gap:12px}
 .igs-growth{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.igs-growth strong{font-size:22px}
-.ig-skeleton{min-height:96px;background:linear-gradient(90deg,rgba(255,255,255,.03) 25%,rgba(215,243,74,.12) 37%,rgba(255,255,255,.03) 63%);background-size:400% 100%;animation:ig-shimmer 1.4s ease infinite}
+.ig-skeleton{min-height:96px;background:linear-gradient(90deg,var(--s2) 25%,rgba(215,243,74,.12) 37%,var(--s2) 63%);background-size:400% 100%;animation:ig-shimmer 1.4s ease infinite}
 @keyframes ig-shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
 @media (max-width:640px){.igs{padding:16px 12px 28px;border-radius:14px}.igs-card{padding:18px 16px}.igs .igs-title{font-size:24px}.igs-row{grid-template-columns:96px minmax(0,1fr) 48px}.igs-split.is-three{grid-template-columns:1fr 1fr}.igs-grow,.igs-side,.igs-map-box{flex-basis:100%}}
 
