@@ -37,11 +37,4 @@
 @keyframes bk-toast-in{from{opacity:0;transform:translateY(30px)}}
 @media(max-width:767px){.bk-toast{left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom))}}
 
-/* Shell skeleton: shown only while switching between admin sections with different layouts */
-
-
-
-
-
-
 @media (prefers-reduced-motion:reduce){.sk::after,.admin-nav-progress{animation:none;transition:none}.sk::after{display:none}.bk-spinner{animation-duration:2.4s}}

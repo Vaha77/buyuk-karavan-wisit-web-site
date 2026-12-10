@@ -10,7 +10,7 @@
 .imp-bar>*{min-width:0}.imp-count{color:#8a93ad;font-size:13px;margin:0 0 10px}
 .imp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:12px}
 .imp-card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
-.imp-im{background:var(--s2);height:180px;display:grid;place-items:center;position:relative;color:#999}
+.imp-im{background:#fff;height:180px;display:grid;place-items:center;position:relative;color:#999}
 .imp-im img{max-height:165px;max-width:92%}
 .imp-im i{position:absolute;top:8px;left:8px;font-style:normal;font-size:11px;font-weight:700;background:#eef;color:#334;padding:2px 8px;border-radius:999px}
 .imp-b{padding:11px;display:flex;flex-direction:column;flex:1;overflow-wrap:anywhere}

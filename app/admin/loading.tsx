@@ -1,3 +1,5 @@
 import { PageLoader } from "@/components/page-loader";
 
-export default PageLoader;
+export default function Loading() {
+  return <PageLoader full/>;
+}

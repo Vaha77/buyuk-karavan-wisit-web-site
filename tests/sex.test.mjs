@@ -253,7 +253,7 @@ test("loading screens: every admin route shows the PageLoader on --bg (no white 
   const { readdir } = await import("node:fs/promises");
   const files = (await readdir(new URL("../app/admin", import.meta.url), { recursive: true })).filter(file => file.replace(/\\/g, "/").endsWith("loading.tsx"));
   assert.ok(files.length >= 15);
-  for (const file of files) assert.match(await readFile(new URL(`../app/admin/${file.replace(/\\/g, "/")}`, import.meta.url), "utf8"), /export default PageLoader;/, file);
+  for (const file of files) assert.match(await readFile(new URL(`../app/admin/${file.replace(/\\/g, "/")}`, import.meta.url), "utf8"), /export default PageLoader;|<PageLoader full\/>/, file);
   const globals = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(globals, /\.page-loader\{[^}]*background:var\(--bg\)/);
   assert.match(globals, /prefers-reduced-motion:reduce\)\{\.page-loader b,\.page-loader i:after\{animation:none\}/);
