@@ -1,5 +1,3 @@
-import { ShellSkeleton } from "@/components/admin/skeletons";
+import { PageLoader } from "@/components/page-loader";
 
-export default function Loading() {
-  return <ShellSkeleton/>;
-}
+export default PageLoader;

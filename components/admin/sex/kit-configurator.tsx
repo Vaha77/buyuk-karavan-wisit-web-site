@@ -136,7 +136,7 @@ export function KitConfigurator({ templates, showMargin, usdToUzs, customers, le
           <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, marginTop: 6, borderRadius: 12, background: "rgba(124,92,255,.12)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><span style={{ fontSize: 14, fontWeight: 800 }}>Ustama</span><span style={{ fontSize: 22, fontWeight: 800, color: "#b3a4ff" }}>{markup}%</span></div>
             <input type="range" min={0} max={KIT_MARKUP_MAX} step={1} value={markup} onChange={event => change(() => setMarkup(Number(event.target.value)))} aria-label="Ustama foizi" style={{ width: "100%", accentColor: "#7c5cff" }}/>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[0, 5, 10, 15].map(value => <button key={value} type="button" className="sx-btn is-sm" style={{ minWidth: 52, ...(markup === value ? { background: "#7c5cff", color: "#fff", borderColor: "#7c5cff" } : {}) }} onClick={() => change(() => setMarkup(value))}>{value}%</button>)}</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[0, 5, 10, 15].map(value => <button key={value} type="button" className="sx-btn is-sm" style={{ minWidth: 52, ...(markup === value ? { background: "var(--lime)", color: "var(--ink)", borderColor: "var(--lime)" } : {}) }} onClick={() => change(() => setMarkup(value))}>{value}%</button>)}</div>
             <span className="sx-muted" style={{ color: "#f4f5fb" }}>0% dan 15% gacha</span>
           </div>
           <div className="sx-total"><span style={{ fontSize: 15 }}>Mijoz uchun narx</span><strong style={{ fontSize: 30 }}>{formatUsd(clientPrice)}</strong></div>

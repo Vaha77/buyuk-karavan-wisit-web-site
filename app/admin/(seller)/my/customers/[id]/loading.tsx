@@ -1,5 +1,3 @@
-import { GenericSkeleton } from "@/components/admin/skeletons";
+import { PageLoader } from "@/components/page-loader";
 
-export default function Loading() {
-  return <GenericSkeleton/>;
-}
+export default PageLoader;
