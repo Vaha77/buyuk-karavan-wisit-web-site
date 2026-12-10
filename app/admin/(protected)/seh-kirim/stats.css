@@ -1,0 +1,39 @@
+/* Seh "📊 Statistika" (Mono Lime, "Claude outputs/mono_lime/seh_motor_stat.png"): tokens only, so [data-theme=light] just works. */
+.sk-stats{min-width:0;display:grid;gap:14px}
+.sk-period{justify-self:end;max-width:100%}
+.st-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.st-kpi{min-width:0;padding:20px 22px;background:var(--s1);border:1px solid var(--bd);border-radius:var(--r-card);color:var(--tx);overflow-wrap:anywhere}
+.st-kpi small{display:block;color:var(--mut);font-size:13px;margin-bottom:10px}
+.st-kpi>b,.st-kpi p>b{font-size:clamp(32px,3.4vw,46px);font-weight:800;letter-spacing:-.04em;line-height:1}
+.st-kpi p{margin:0}.st-kpi p i{font-style:normal;font-weight:800;color:var(--dim);font-size:18px}
+.st-kpi>span{display:block;margin-top:12px;color:var(--mut);font-size:13px}.st-kpi>span b{color:var(--tx)}
+.st-kpi.lime{background:var(--lime);border-color:var(--lime);color:var(--ink)}.st-kpi.lime small{color:var(--ink);opacity:.7}
+.st-kpi .st-pill{display:inline-block;padding:3px 10px;border-radius:99px;background:rgba(10,10,11,.1);color:var(--ink);font-weight:700;font-size:12px}
+.st-kpi.warn>b{color:var(--warnTx)}
+.st-motor{font-size:clamp(26px,2.6vw,36px);font-weight:800;letter-spacing:-.03em;line-height:1.1}.st-motor em{font-style:normal;color:var(--limeTx)}
+.st-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.st-card{min-width:0;padding:18px 20px;background:var(--s1);border:1px solid var(--bd);border-radius:var(--r-card)}
+.st-card header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.st-card h2{font-size:14px;font-weight:600;color:var(--mut);margin:0;min-width:0;flex:1 1 200px}
+.st-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);margin:0 0 6px}
+.st-legend i{width:10px;height:10px;border-radius:3px}.st-legend i.z{margin-left:12px}
+.st-legend .g,.st-bars .g{background:var(--lime);fill:var(--lime)}.st-legend .z,.st-bars .z{background:#7CC7FF;fill:#7CC7FF}
+.st-scroll{overflow-x:auto}
+.st-bars{display:block;width:100%;height:auto;max-height:280px}
+.st-bars text{text-anchor:middle;font-size:12px;font-weight:700;fill:var(--mut)}.st-bars .st-hp{font-size:13px;fill:var(--tx)}
+.st-top{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.st-top li{min-width:0;padding:10px 14px;border:1px solid var(--bd);border-radius:var(--r-btn);background:var(--s2);color:var(--mut);font-size:13px}
+.st-top li.first{border-color:var(--lime)}
+.st-top small{display:block;font-size:12px;margin-bottom:2px}.st-top b{font-size:24px;font-weight:800;color:var(--tx);letter-spacing:-.02em}
+.st-other{margin:10px 0 0;padding:8px 14px;border-radius:var(--r-btn);background:var(--s2);font-size:13px;color:var(--mut)}.st-other b{color:var(--tx)}
+.st-line{display:block;width:100%;height:200px}
+.st-gridline{stroke:var(--bd);stroke-dasharray:4 6}
+.st-path{fill:none;stroke:var(--lime);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.st-ticks{display:flex;justify-content:space-between;margin:6px 0 0;font-size:11px;color:var(--dim)}
+.st-kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.st-kinds div{min-width:0;padding:10px 14px;border:1px solid var(--bd);border-radius:var(--r-btn);background:var(--s2)}
+.st-kinds small{display:block;color:var(--mut);font-size:12px}.st-kinds b{font-size:22px;font-weight:800}
+.st-empty{margin:24px 0;text-align:center;color:var(--mut);font-size:14px}
+.st-line stop{stop-color:var(--lime)}[data-theme=light] .st-line stop{stop-color:var(--limeTx)}[data-theme=light] .st-path{stroke:var(--limeTx)}
+@media (max-width:1100px){.st-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.st-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.st-kpis,.st-top{grid-template-columns:minmax(0,1fr)}.st-kinds{gap:6px}.st-kinds div{padding:8px 10px}.sk-period{justify-self:stretch}}

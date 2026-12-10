@@ -2327,7 +2327,15 @@ model SehItem {
   kirimAt   DateTime?
   kirimById String?
   kirimBy   AdminUser?   @relation(fields: [kirimById], references: [id], onDelete: SetNull)
+  // "Kirim qildim" with a price: USD per unit and qty × price (stored), both cleared with the kirim mark.
+  kirimPrice Decimal?    @db.Decimal(14, 2)
+  kirimSum   Decimal?    @db.Decimal(14, 2)
+  // From the name (classifyUnit in lib/seh-kirim/core.ts): "Br+20g havoli agrigat" → 20, G, AGREGAT.
+  motorHp   Int?
+  motorType String?      @db.VarChar(1)
+  unitKind  String       @default("QISM") @db.VarChar(10)
 
   @@index([source, docDate])
+  @@index([source, kirimAt])
   @@index([messageId])
 }

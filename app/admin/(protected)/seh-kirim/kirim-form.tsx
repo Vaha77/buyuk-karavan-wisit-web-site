@@ -1,6 +1,7 @@
 "use client";
-import { useOptimistic, useRef, useTransition } from "react";
+import { useOptimistic, useRef, useState, useTransition } from "react";
 import { gsap, reducedMotion } from "@/lib/motion";
+import { parsePrice } from "@/lib/seh-kirim/price";
 import { toggleKirimAction } from "./actions";
 
 /** A bottom toast outside React: it must outlive the row (with ?status=pending the row leaves after revalidation). */
@@ -12,21 +13,45 @@ function toast(text: string) {
   setTimeout(() => box.remove(), 2500);
 }
 
-/** "Kirim qildim" / "✓ dd.mm" (click = undo). The ✓ shows at once; the counts follow when the action revalidates. */
-export function KirimForm({ id, name, done, title }: { id: string; name: string; done: string | null; title?: string }) {
-  const form = useRef<HTMLFormElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
-  const submit = (data: FormData) => start(async () => {
+/** "$1 450.00"; no value → "—". */
+const usd = (value: number | null) => value === null ? "—" : `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, " ")}`;
+
+/** The row's Narx / Summa / Kirim cells: a $ price (Summa = qty × price, live), "Kirim qildim" / "✓ dd.mm" (click = undo).
+ *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ shows at once; the counts follow on revalidation. */
+export function KirimForm({ id, name, qty, price: saved, sum, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; done: string | null; title?: string }) {
+  const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
+  const [price, setPrice] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
+  const live = typed === null ? null : Math.round(qty * typed * 100) / 100;
+  const submit = (data: FormData) => {
     const kirim = !done;
-    setOn(kirim);
-    const row = form.current?.closest("tr");
-    if (kirim && row && !reducedMotion()) gsap.fromTo(row, { backgroundColor: "rgba(215,243,74,.25)" }, { backgroundColor: "rgba(215,243,74,0)", duration: 1.2, ease: "power2.out", clearProps: "backgroundColor" });
-    await toggleKirimAction(data);
-    if (kirim) toast(`${name} — kirim qilindi`);
-  });
-  return <form ref={form} action={submit}>
-    <input type="hidden" name="id" value={id}/><input type="hidden" name="on" value={done ? "0" : "1"}/>
-    {on
-      ? <button type="submit" className="sk-done" title={title} disabled={pending}>{done ?? "✓"}</button>
-      : <button type="submit" className="btn-g sk-btn" disabled={pending}>Kirim qildim</button>}
-  </form>;
+    if (kirim && typed === null) {
+      setBad(true); box.current?.querySelector("input")?.focus();
+      if (box.current && !reducedMotion()) gsap.fromTo(box.current, { x: -8 }, { x: 0, duration: .5, ease: "elastic.out(1.2,.25)", clearProps: "transform" });
+      return;
+    }
+    start(async () => {
+      setOn(kirim);
+      const row = form.current?.closest("tr");
+      if (kirim && row && !reducedMotion()) gsap.fromTo(row, { backgroundColor: "rgba(215,243,74,.25)" }, { backgroundColor: "rgba(215,243,74,0)", duration: 1.2, ease: "power2.out", clearProps: "backgroundColor" });
+      await toggleKirimAction(data);
+      if (kirim) toast(`${name} — ${qty} ta × ${usd(typed)} = ${usd(live)}`);
+    });
+  };
+  const formId = `kirim-${id}`;
+  // The price input sits in its own cell and joins the form through form={formId} (Enter submits it too).
+  return <>
+    <td data-label="Narx (1 dona)">
+      {on ? <span className="sk-money">{usd(saved ?? typed)}</span>
+        : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="text" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
+    </td>
+    <td data-label="Summa" className="r sk-money">{usd(on ? sum ?? live : live)}</td>
+    <td data-label="Kirim" className="c">
+      <form ref={form} id={formId} action={submit} noValidate>
+        <input type="hidden" name="id" value={id}/><input type="hidden" name="on" value={done ? "0" : "1"}/>
+        {on
+          ? <button type="submit" className="sk-done" title={title} disabled={pending}>{done ?? "✓"}</button>
+          : <button type="submit" className="btn-g sk-btn" disabled={pending}>Kirim qildim</button>}
+      </form>
+    </td>
+  </>;
 }
