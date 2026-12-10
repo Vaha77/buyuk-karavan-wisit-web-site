@@ -1,0 +1,49 @@
+/* Seh oldi-berdi: the plain light table of "Claude outputs/seh_kirim_oddiy.html". */
+.sk{max-width:900px;margin:0 auto;padding:24px;background:#f4f5f7;color:#111;border-radius:14px;font-family:"Segoe UI",Arial,sans-serif}
+.sk h1{font-size:24px;margin:0}.sk h2{font-size:18px;margin:0 0 10px}
+.sk-sub{color:#666;font-size:14px;margin:4px 0 18px}
+.sk-note{background:#fff;border:1px solid #ddd;border-radius:8px;padding:8px 12px;font-size:14px;margin-bottom:12px}
+.sk-bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:flex-start}
+.sk-bar>a,.sk-month summary{display:block;padding:8px 14px;border-radius:8px;background:#fff;border:1px solid #ddd;font-size:14px;color:#111;text-decoration:none;cursor:pointer;list-style:none}
+.sk-bar>a.on{background:#111;color:#fff;border-color:#111}
+.sk-push{margin-left:auto}
+.sk-month{position:relative}.sk-month summary::-webkit-details-marker{display:none}
+.sk-month div{position:absolute;right:0;top:42px;z-index:5;display:grid;min-width:170px;background:#fff;border:1px solid #ddd;border-radius:8px;padding:4px;box-shadow:0 6px 20px #0002}
+.sk-month div a{padding:7px 10px;border-radius:6px;color:#111;text-decoration:none;font-size:14px}.sk-month div a.on,.sk-month div a:hover{background:#f1f1f1}
+.sk-filter{font-size:14px;margin:0 0 10px}.sk-filter a{color:#2563eb}
+.sk-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #ddd;border-radius:10px;overflow:hidden;font-size:15px}
+.sk-table th{background:#fafafa;text-align:left;padding:10px 12px;font-size:13px;color:#666;border-bottom:1px solid #ddd;font-weight:600}
+.sk-table td{padding:10px 12px;border-bottom:1px solid #eee;vertical-align:middle}
+.sk-table a{color:#111}
+.sk .c{text-align:center}.sk .r{text-align:right}.sk .red{color:#dc2626;font-weight:700}
+.sk-list tr.no td{background:#fff8e6}
+.sk-list tr.void td{color:#999;text-decoration:line-through}.sk-list tr.void details{text-decoration:none}
+.sk-btn{padding:6px 12px;border-radius:7px;font-size:13px;font-weight:600;border:1px solid #111;background:#111;color:#fff;white-space:nowrap;cursor:pointer}
+.sk-done{color:#16a34a;font-weight:600;font-size:13px;white-space:nowrap;background:none;border:0;cursor:pointer;padding:4px}
+.sk-more{display:inline;margin-left:6px;font-size:13px}.sk-more summary{display:inline;cursor:pointer;color:#888;list-style:none}
+.sk-check{background:#fde68a;color:#92400e;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:600}
+.sk-raw{white-space:pre-wrap;color:#555;margin:6px 0;font-size:13px}
+.sk-edit{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:flex-end}
+.sk-edit input{border:1px solid #ccc;border-radius:6px;padding:5px 8px;font-size:14px;background:#fff;color:#111;min-width:0}
+.sk-edit input[name=qty]{width:80px}
+.sk-edit button{padding:6px 12px;border-radius:7px;border:1px solid #111;background:#111;color:#fff;font-size:13px;cursor:pointer}
+.sk-edit label{display:grid;gap:4px;font-size:13px;color:#555}
+.sk-link{background:none;border:0;color:#2563eb;font-size:13px;cursor:pointer;padding:4px 0}
+.sk-muted{color:#999;font-size:13px}
+.sk-empty{color:#888;text-align:center}
+.sk-sum{margin-top:28px}
+.sk-cfg{margin-top:28px;font-size:14px}.sk-cfg summary{cursor:pointer;color:#666}
+/* Phone: rows become cards, no sideways scroll. */
+@media (max-width:640px){
+  .sk{padding:14px 10px;border-radius:0}
+  .sk-push{margin-left:0}
+  .sk-month div{left:0;right:auto}
+  .sk-list thead{display:none}
+  .sk-list,.sk-list tbody,.sk-list tr,.sk-list td{display:block;width:100%}
+  .sk-list tr{border-bottom:1px solid #ddd;padding:6px 0}
+  .sk-list td{border:0;padding:4px 12px;display:flex;justify-content:space-between;gap:12px;text-align:right;overflow-wrap:anywhere}
+  .sk-list td::before{content:attr(data-label);color:#666;font-size:13px;text-align:left;flex:none}
+  .sk-list td[data-label=Nomi]{display:block;text-align:left}.sk-list td[data-label=Nomi]::before{display:block}
+  .sk-list .sk-empty::before{content:none}
+  .sk-table{font-size:14px}.sk-table th,.sk-table td{padding:8px}
+}

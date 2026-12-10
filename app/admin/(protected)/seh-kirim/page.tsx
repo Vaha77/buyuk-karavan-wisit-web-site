@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { requireRole } from "@/lib/auth/require-admin";
+import { getDb } from "@/lib/db";
+import { DEFAULT_CHATS, summarize, type Source } from "@/lib/seh-kirim/core";
+import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
+import { connectBotAction, editItemAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import "./seh-kirim.css";
+
+export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
+type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string };
+
+const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
+const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+const BOT: Record<string, string> = { ok: "Bot ulandi ✓ — endi guruhlardagi yangi xabarlar shu yerga tushadi.", env: "SEH_BOT_TOKEN qo‘shilmagan (Vercel → Environment Variables).", error: "Telegram xato qaytardi — token va botni tekshiring.", chat: "Chat ID noto‘g‘ri (masalan -4868250461) yoki ikkalasi bir xil." };
+const local = (date: Date) => new Date(date.getTime() + 5 * 3_600_000).toISOString();
+const ddmm = (date: Date) => { const iso = local(date); return `${iso.slice(8, 10)}.${iso.slice(5, 7)}`; };
+const time = (date: Date) => local(date).slice(11, 16);
+const qty = (value: number, unit: string) => `${value.toLocaleString("ru-RU", { maximumFractionDigits: 3 })}${unit === "dona" ? "" : ` ${unit}`}`;
+
+export default async function SehKirimPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireRole("SUPER_ADMIN");
+  const search = await searchParams;
+  const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
+  const month = sehMonth(search.month);
+  const [rows, settings] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true } })]);
+  const query = (patch: Partial<Search>) => {
+    const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
+    return `/admin/seh-kirim?${params}`;
+  };
+  const open = rows.filter(row => !row.kirimAt && !row.void);
+  const shown = rows.filter(row => (!search.pending || (!row.kirimAt && !row.void)) && (!search.name || row.normName === search.name));
+  const totals = summarize(rows, source);
+  const [year, monthNo] = month.key.split("-").map(Number);
+  const months = Array.from({ length: 12 }, (_, index) => { const date = new Date(Date.UTC(year, monthNo - 1 + 6 - index, 1)); return { key: date.toISOString().slice(0, 7), label: `${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCFullYear()}` }; });
+
+  return <div className="sk">
+    <h1>{tab.label} — oldi-berdi</h1>
+    <p className="sk-sub">Faqat {tab.group} guruhidan · sariq qator — hali kirim qilinmagan</p>
+    {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
+    <nav className="sk-bar" aria-label="Filtrlar">
+      {(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}
+      <Link href={query({ pending: search.pending ? undefined : "1" })} className={`sk-push${search.pending ? " on" : ""}`}>Kirim qilinmagan ({open.length})</Link>
+      <details className="sk-month"><summary>{MONTH_NAMES[monthNo - 1]} {year} ▾</summary><div>{months.map(item => <Link key={item.key} href={query({ month: item.key })} className={item.key === month.key ? "on" : ""}>{item.label}</Link>)}</div></details>
+      <a href={`/admin/seh-kirim/export?src=${tabKey}&month=${month.key}`}>📥 Excel</a>
+    </nav>
+    {search.name && <p className="sk-filter">Filtr: <b>{totals.find(total => total.normName === search.name)?.name ?? search.name}</b> <Link href={query({ name: undefined, pending: undefined })}>✕ olib tashlash</Link></p>}
+
+    <table className="sk-table sk-list">
+      <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th className="c">Kirim</th></tr></thead>
+      <tbody>
+        {shown.map(row => <tr key={row.id} className={row.void ? "void" : row.kirimAt ? "ok" : "no"}>
+          <td data-label="Sana">{ddmm(row.docDate)} {time(row.message.sentAt)}</td>
+          <td data-label="Nomi">
+            <span className="sk-name">{row.name}</span>
+            <details className="sk-more" open={row.message.parseStatus === "CHECK" && !row.void}>
+              <summary>{row.message.parseStatus === "CHECK" ? <span className="sk-check">tekshirish</span> : "⋯"}</summary>
+              <p className="sk-raw">{row.message.author ? `${row.message.author}: ` : ""}{row.message.text}</p>
+              {row.message.parseStatus === "CHECK" && <form action={editItemAction} className="sk-edit"><input type="hidden" name="id" value={row.id}/><input name="name" defaultValue={row.name} aria-label="Nomi" required/><input name="qty" defaultValue={String(row.qty)} inputMode="decimal" aria-label="Soni" required/><button type="submit">Saqlash</button></form>}
+              <form action={voidMessageAction}><input type="hidden" name="id" value={row.message.id}/><input type="hidden" name="void" value={row.void ? "0" : "1"}/><button type="submit" className="sk-link">{row.void ? "Xabarni tiklash" : "Xabar o‘chirilgan — bekor qilish (void)"}</button></form>
+            </details>
+          </td>
+          <td data-label="Soni" className="c">{qty(row.qty, row.unit)}</td>
+          <td data-label={tab.who}>{row.person ?? "—"}</td>
+          <td data-label="Kirim" className="c">
+            {row.void ? <span className="sk-muted">bekor qilingan</span>
+              : <form action={toggleKirimAction}><input type="hidden" name="id" value={row.id}/><input type="hidden" name="on" value={row.kirimAt ? "0" : "1"}/>
+                {row.kirimAt
+                  ? <button type="submit" className="sk-done" title={`${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish`}>✓ {ddmm(row.kirimAt)}</button>
+                  : <button type="submit" className="sk-btn">Kirim qildim</button>}
+              </form>}
+          </td>
+        </tr>)}
+        {!shown.length && <tr><td colSpan={5} className="sk-empty">Bu oyda yozuv yo‘q.</td></tr>}
+      </tbody>
+    </table>
+
+    <section className="sk-sum">
+      <h2>Oy yakuni</h2>
+      <table className="sk-table">
+        <thead><tr><th>Nomi</th><th className="r">Chiqdi</th><th className="r">Kirim</th><th className="r">Farq</th></tr></thead>
+        <tbody>
+          {totals.map(total => <tr key={total.normName}>
+            <td><Link href={query({ name: total.normName, pending: "1" })}>{total.name}</Link></td>
+            <td className="r">{qty(total.out, "dona")}</td><td className="r">{qty(total.kirim, "dona")}</td>
+            <td className={`r${total.diff ? " red" : ""}`}>{total.diff ? qty(total.diff, "dona") : "—"}</td>
+          </tr>)}
+          {!totals.length && <tr><td colSpan={4} className="sk-empty">—</td></tr>}
+        </tbody>
+      </table>
+    </section>
+
+    <details className="sk-cfg">
+      <summary>Sozlamalar (guruhlar va bot)</summary>
+      <form action={saveChatsAction} className="sk-edit">
+        <label>BK Seh chat ID <input name="seh" defaultValue={settings?.sehChatId ?? ""} placeholder={DEFAULT_CHATS.SEH}/></label>
+        <label>UCS chat ID <input name="ucs" defaultValue={settings?.ucsChatId ?? ""} placeholder={DEFAULT_CHATS.UCS}/></label>
+        <button type="submit">Saqlash</button>
+      </form>
+      <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
+    </details>
+  </div>;
+}

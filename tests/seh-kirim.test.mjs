@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { register } from "node:module";
+
+register("./ts-resolve.mjs", import.meta.url);
+const core = await import("../lib/seh-kirim/core.ts");
+const source = async file => (await readFile(new URL(`../${file}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+const at = iso => new Date(iso);
+const day = date => new Date(date.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+const brief = parsed => parsed.items.map(item => [day(item.docDate), item.name, item.qty, item.unit, item.direction, item.person]);
+
+test("parser: 5 real messages → rows, quantities, direction, date", () => {
+  // Seh, several rows, "Abduvohit aka oldi" closes them.
+  let parsed = core.parseText("29.11\nImperial 10G E uzi = 3ta\nImperial 8Z E havo FN80 = 1ta\nAbduvohit aka oldi", at("2026-11-29T09:43:00Z"));
+  assert.equal(parsed.status, "OK");
+  assert.deepEqual(brief(parsed), [["2026-11-29", "Imperial 10G E uzi", 3, "dona", "OUT", "Abduvohit aka"], ["2026-11-29", "Imperial 8Z E havo FN80", 1, "dona", "OUT", "Abduvohit aka"]]);
+
+  // "fn siz": kept as written, one key with "FNsiz".
+  parsed = core.parseText("Imperial 20G havo fn siz = 2 ta\nTohir aka oldi", at("2026-11-06T06:00:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-06", "Imperial 20G havo fn siz", 2, "dona", "OUT", "Tohir aka"]]);
+  assert.equal(parsed.items[0].normName, core.normName("Imperial 20G havo FNsiz"));
+
+  // "(Tohir akaga)" names only its own row; the next one waits for "Abduvohit aka oldi".
+  parsed = core.parseText("21.11\nBr+15G uzi = 1ta (Tohir akaga)\nImperial 10G E uzi = 1ta\nAbduvohit aka oldi", at("2026-11-21T08:47:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-21", "Br+15G uzi", 1, "dona", "OUT", "Tohir aka"], ["2026-11-21", "Imperial 10G E uzi", 1, "dona", "OUT", "Abduvohit aka"]]);
+  assert.equal(parsed.items[0].normName, "brilliant 15g uzi");
+
+  // "akadan oldim": the seh took it from us → IN; kg rows.
+  parsed = core.parseText("Truba f22, kg = 18.25\nPripoy = 5,7 kg\nAbduvohit akadan oldim", at("2026-11-04T07:00:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-04", "Truba f22, kg", 18.25, "kg", "IN", "Abduvohit aka"], ["2026-11-04", "Pripoy", 5.7, "kg", "IN", "Abduvohit aka"]]);
+
+  // UCS: "8 ноябрда:", the opening "Эшободга бердик:" covers the next row too; "2*1581" is 2 pieces.
+  parsed = core.parseText("8 ноябрда:\nЭшободга бердик: (Адхамака) DD 160 A = 2*1581\nDJ 55 A = 1 та", at("2026-11-09T11:10:00Z"));
+  assert.equal(parsed.status, "OK");
+  assert.deepEqual(brief(parsed), [["2026-11-08", "DD 160 A", 2, "dona", "OUT", "Эшобод (Адхамака)"], ["2026-11-08", "DJ 55 A", 1, "dona", "OUT", "Эшобод (Адхамака)"]]);
+  assert.equal(core.parseText("Эшободдан келди\nDD 140 A = 1", at("2026-11-20T09:00:00Z")).items[0].direction, "IN");
+});
+
+test("parser: unread lines / no person → CHECK; aliases; a date of last year", () => {
+  assert.equal(core.parseText("Imperial 10G = 2ta", at("2026-11-01T06:00:00Z")).status, "CHECK");
+  assert.equal(core.parseText("salom, ertaga kelaman", at("2026-11-01T06:00:00Z")).status, "CHECK");
+  assert.equal(core.normName("Salinoy  klapin 1/2"), "solenoid klapan 1/2");
+  assert.equal(core.normName("Havoli agrigat 10G"), "havo 10g");
+  assert.equal(day(core.parseText("30.12\nA1 = 1ta\nTohir aka oldi", at("2027-01-02T06:00:00Z")).items[0].docDate), "2026-12-30");
+  // Sizes are not dates; "Tohir aka berdi" names Tohir aka.
+  const sizes = core.parseText("3/4 kran = 5ta\nTohir akaga berdim", at("2026-11-20T06:00:00Z"));
+  assert.deepEqual(brief(sizes), [["2026-11-20", "3/4 kran", 5, "dona", "OUT", "Tohir aka"]]);
+});
+
+test("AI rows are used only when every number is written in the message", async () => {
+  const text = "29.11\nImperial 10G E uzi = 3ta\nAbduvohit aka oldi", sentAt = at("2026-11-29T09:43:00Z");
+  const good = await core.parseMessage(text, sentAt, async () => [{ date: "29.11", name: "Imperial 10G E uzi", qty: 3, unit: "dona", direction: "OUT", person: "Abduvohit aka" }]);
+  assert.deepEqual(brief(good), [["2026-11-29", "Imperial 10G E uzi", 3, "dona", "OUT", "Abduvohit aka"]]);
+  const invented = await core.parseMessage(text, sentAt, async () => [{ date: "29.11", name: "Imperial 10G E uzi", qty: 30, unit: "dona", direction: "OUT", person: null }]);
+  assert.equal(invented.items[0].qty, 3); // the rule reader, not the made-up 30
+  const failed = await core.parseMessage(text, sentAt, async () => { throw new Error("AI down"); });
+  assert.equal(failed.items[0].qty, 3);
+});
+
+function fakeDb() {
+  const messages = [], items = [];
+  const sehItem = {
+    deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
+    updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
+  };
+  const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${items.length + 1}`, messageId, ...item }));
+  const db = {
+    siteSettings: { findUnique: async () => ({ sehChatId: null, ucsChatId: "-100" }) },
+    sehMessage: {
+      findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
+      create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
+      update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); addItems(row.id, nested.create); return row; },
+    },
+    sehItem,
+    $transaction: async operations => Promise.all(operations),
+  };
+  return { db, messages, items };
+}
+
+const update = (chat, text, extra = {}) => ({ update_id: 1, message: { message_id: 7, date: Date.parse("2026-11-29T09:43:00Z") / 1000, chat: { id: chat }, from: { first_name: "Ikromjon" }, text, ...extra } });
+async function deliver(bot, body, secret = "s3cret") {
+  const result = await bot.receive(secret, body);
+  if (result.run) await result.run();
+  return result.status;
+}
+
+test("webhook: secret, other chats ignored, no duplicates, edits rewrite rows and keep unchanged kirim marks", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  assert.equal(await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi"), "wrong"), 401);
+  assert.equal(await deliver(bot, update(-555, "A1 = 1ta\nTohir aka oldi")), 200);
+  assert.equal(messages.length, 0);
+
+  const text = "29.11\nImperial 10G E uzi = 3ta\nImperial 30G havo = 4ta\nAbduvohit aka oldi";
+  await deliver(bot, update(-4868250461, text));
+  await deliver(bot, update(-4868250461, text)); // Telegram redelivery
+  assert.equal(messages.length, 1);
+  assert.equal(items.length, 2);
+  assert.deepEqual([messages[0].source, messages[0].author, items[0].source], ["SEH", "Ikromjon", "SEH"]);
+
+  await core.setKirim(db, items[0].id, "boss", true);
+  await core.setKirim(db, items[1].id, "boss", true);
+  const edited = update(-4868250461, text.replace("= 4ta", "= 5ta"));
+  await deliver(bot, { update_id: 2, edited_message: { ...edited.message, edit_date: edited.message.date + 60 } });
+  assert.equal(messages.length, 1);
+  assert.deepEqual(items.map(item => [item.name, item.qty, !!item.kirimAt]), [["Imperial 10G E uzi", 3, true], ["Imperial 30G havo", 5, false]]);
+  assert.ok(messages[0].editedAt);
+
+  // A quick edit whose create lost the race to the original is applied as an edit.
+  const race = update(-4868250461, "B1 = 1ta\nTohir aka oldi", { message_id: 9 });
+  const slow = bot.receive("s3cret", { update_id: 3, edited_message: { ...race.message, text: "B1 = 2ta\nTohir aka oldi", edit_date: race.message.date + 5 } });
+  await deliver(bot, race);
+  await (await slow).run();
+  assert.equal(items.find(item => item.name === "B1").qty, 2);
+  items.splice(items.findIndex(item => item.name === "B1"), 1); messages.splice(1, 1);
+
+  await deliver(bot, update(-100, null, { message_id: 8, voice: { file_id: "x" } }));
+  assert.deepEqual([messages[1].source, messages[1].parseStatus, items.length], ["UCS", "SKIP", 2]);
+});
+
+test("kirim: 6 out, 5 marked → farq 1 and exactly that row is open; idempotent; Seh and UCS never mix", async () => {
+  const { db, items } = fakeDb();
+  const row = (id, source, qty, kirimAt = null) => ({ id, source, normName: "imperial 10g e uzi", name: "Imperial 10G E uzi", qty, direction: "OUT", kirimAt });
+  items.push(row("a", "SEH", 3), row("b", "SEH", 2), row("c", "SEH", 1), row("u", "UCS", 7), { ...row("in", "SEH", 9), direction: "IN" });
+  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 1);
+  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 0); // pressed twice
+  await core.setKirim(db, "b", "boss", true);
+  const [seh] = core.summarize(items, "SEH");
+  assert.deepEqual([seh.out, seh.kirim, seh.diff], [6, 5, 1]);
+  assert.deepEqual(items.filter(item => item.source === "SEH" && item.direction === "OUT" && !item.kirimAt).map(item => item.id), ["c"]);
+  assert.deepEqual(core.summarize(items, "UCS").map(total => [total.out, total.kirim]), [[7, 0]]);
+  await core.setKirim(db, "a", "boss", false);
+  assert.equal(core.summarize(items, "SEH")[0].kirim, 2);
+});
+
+test("page, actions and Excel: Super Admin only, one source per query", async () => {
+  for (const file of ["app/admin/(protected)/seh-kirim/page.tsx", "app/admin/(protected)/seh-kirim/actions.ts", "app/admin/(protected)/seh-kirim/export/route.ts"]) assert.match(await source(file), /requireRole\("SUPER_ADMIN"\)/, file);
+  const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
+  assert.equal(actions.match(/requireRole\("SUPER_ADMIN"\)/g).length, actions.match(/^export async function/gm).length);
+  assert.match(await source("lib/seh-kirim/queries.ts"), /where: \{ source,/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /summarize\(rows, source\)/);
+});
