@@ -24,7 +24,7 @@ export function SummaryBoard({ groups, orderIds, seenAt }: { groups: CatalogGrou
     setMessage(result.ok ? { ok: true, text: `${result.count} ta zayavka zavodga yuborildi ✓` } : { ok: false, text: result.error });
     if (result.ok) router.refresh();
   });
-  const kpi = (label: string, value: string) => <div className="bk-card bk-kpi"><div className="bk-kpi-top">{label}</div><strong className="impa-kpi">{value}</strong></div>;
+  const kpi = (label: string, value: string) => <div className="bk-card bk-kpi" data-card><div className="bk-kpi-top">{label}</div><strong className="impa-kpi">{value}</strong></div>;
   return <>
     <div className="impa-kpis">
       {kpi("Tasdiqlangan", `${orderIds.length} zayavka`)}{kpi("Kataloglar", String(groups.length))}

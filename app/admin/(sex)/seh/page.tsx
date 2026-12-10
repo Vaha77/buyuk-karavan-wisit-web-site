@@ -8,6 +8,7 @@ import { customerOptions, getSellerQueue, listOrders, sellerOptions, workshopDay
 import { SehQueue } from "@/components/admin/sex/seh-queue";
 import { monthRange } from "@/lib/sex/rules";
 import { getDb } from "@/lib/db";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Seh zakazlari — Admin | BUYUK KARAVAN" };
 
@@ -16,7 +17,7 @@ export default async function SexOrdersPage({ searchParams }: { searchParams: Pr
   const user = await requireSexUser();
   const { month, status, fix } = await searchParams;
   const view = status === "cancelled" ? "cancelled" : status === "test" ? "test" : "active";
-  if (user.role === "STOREKEEPER") return <StoreBoard rows={(await listOrders(user)).rows} userName={user.name} telegramLinked={!!user.telegramChatId}/>;
+  if (user.role === "STOREKEEPER") return <><StoreBoard rows={(await listOrders(user)).rows} userName={user.name} telegramLinked={!!user.telegramChatId}/><PageMotion/></>;
   const workshop = user.role === "WORKSHOP";
   const [{ range, rows, summary }, parts, sellers, customers, day, queue, correction] = await Promise.all([
     listOrders(user, month, view),
@@ -30,10 +31,10 @@ export default async function SexOrdersPage({ searchParams }: { searchParams: Pr
   ]);
   // "Zayavkasiz chiqim": goods of the "Sehdan alohida chiqadi" categories (Prays → Kategoriyalar).
   const partOptions = parts.flatMap(group => group.items.map(item => ({ id: item.id, label: item.label, group: group.name })));
-  if (workshop && day) return <WorkshopBoard telegramLinked={!!user.telegramChatId} userName={user.name} rows={rows} started={day.started} limit={day.limit} issuedToday={day.issuedToday} parts={partOptions} sellers={sellers} customers={customers}/>;
+  if (workshop && day) return <><WorkshopBoard telegramLinked={!!user.telegramChatId} userName={user.name} rows={rows} started={day.started} limit={day.limit} issuedToday={day.issuedToday} parts={partOptions} sellers={sellers} customers={customers}/><PageMotion/></>;
   const now = new Date();
   const months = Array.from({ length: 12 }, (_, index) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - index, 15)); return monthRange(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`); }).map(({ key, label }) => ({ key, label }));
   if (!months.some(item => item.key === range.key)) months.push({ key: range.key, label: range.label });
-  return <OrdersBoard view={view} role={user.role} userName={user.name} rows={rows} month={{ key: range.key, label: range.label }} months={months}
-    parts={partOptions} sellers={sellers} customers={customers} top={queue && <SehQueue {...queue}/>} summary={summary} fix={correction && fix ? { orderId: correction.orderId, requestId: fix } : null}/>;
+  return <><OrdersBoard view={view} role={user.role} userName={user.name} rows={rows} month={{ key: range.key, label: range.label }} months={months}
+    parts={partOptions} sellers={sellers} customers={customers} top={queue && <SehQueue {...queue}/>} summary={summary} fix={correction && fix ? { orderId: correction.orderId, requestId: fix } : null}/><PageMotion/></>;
 }

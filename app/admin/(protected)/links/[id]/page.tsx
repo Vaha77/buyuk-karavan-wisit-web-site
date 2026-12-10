@@ -12,6 +12,7 @@ import { SITE_URL } from "@/lib/site-url";
 import { CopyButton, RangeSelect, SourceIcon } from "@/components/admin/bklead/bits";
 import { DailyBars } from "@/components/admin/bklead/charts";
 import { LinkStatusButton } from "@/components/admin/bklead/links-table";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Referal link — Admin | BUYUK KARAVAN" };
 type Search = { range?: string; from?: string; to?: string; filter?: string; page?: string; days?: string };
@@ -72,11 +73,11 @@ export default async function LinkDetailPage({ params, searchParams }: { params:
     </div>
 
     <div className="bk-grid-5">
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Klik (tashrifchi)</div><strong>{formatInt(row.clicks)}</strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">O‘rtacha saytda</div><strong>{formatDuration(avgDurationSec)}</strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Zayavka</div><strong style={{ color: "var(--bk-primary)" }}>{formatInt(row.leads)}<small>· {formatPercent(row.conversion)}</small></strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Sotuv</div><strong>{formatInt(row.sales)}<small>· {formatUsd(row.salesUsd)}</small></strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Bitta lid narxi</div><strong>{row.costPerLead ? formatUsd(row.costPerLead, 1) : row.costUsd ? "—" : "organik"}</strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Klik (tashrifchi)</div><strong>{formatInt(row.clicks)}</strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">O‘rtacha saytda</div><strong>{formatDuration(avgDurationSec)}</strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Zayavka</div><strong style={{ color: "var(--bk-primary)" }}>{formatInt(row.leads)}<small>· {formatPercent(row.conversion)}</small></strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Sotuv</div><strong>{formatInt(row.sales)}<small>· {formatUsd(row.salesUsd)}</small></strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Bitta lid narxi</div><strong>{row.costPerLead ? formatUsd(row.costPerLead, 1) : row.costUsd ? "—" : "organik"}</strong></div>
     </div>
 
     <div className="bk-grid-main" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)" }}>
@@ -108,5 +109,6 @@ export default async function LinkDetailPage({ params, searchParams }: { params:
       {visitors.pageCount > 1 && <nav className="bk-pagination" aria-label="Sahifalar">{page > 1 && <Link className="bk-btn" href={query({ page: page - 1 })}>← Oldingi</Link>}<span>{page} / {visitors.pageCount}</span>{page < visitors.pageCount && <Link className="bk-btn" href={query({ page: page + 1 })}>Keyingi →</Link>}</nav>}
       <p className="bk-muted" style={{ marginTop: 10, fontSize: 12 }}>Zayavka qoldirmaganlar anonim: faqat taxminiy hudud (IP bo‘yicha), qurilma turi va sahifalar ketma-ketligi saqlanadi.</p>
     </section>
+    <PageMotion/>
   </div>;
 }

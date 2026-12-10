@@ -5,6 +5,7 @@ import { tashkentYearMonth } from "@/lib/dashboard/period";
 import { NotLinked } from "@/components/admin/bklead/not-linked";
 import { NewCustomerButton, SellerCustomerList } from "@/components/admin/bklead/seller";
 import { LazySellerMap } from "@/components/admin/bklead/lazy";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Mening mijozlarim | BUYUK KARAVAN" };
 
@@ -21,5 +22,6 @@ export default async function MyCustomersPage() {
       <SellerCustomerList customers={rows}/>
     </section>
     <LazySellerMap data={regions} year={year}/>
+    <PageMotion/>
   </div>;
 }

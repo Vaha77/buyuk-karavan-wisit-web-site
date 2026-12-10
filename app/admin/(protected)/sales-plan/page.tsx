@@ -12,6 +12,7 @@ import { getCommissions, getPeople } from "@/lib/foizim/queries";
 import { sellerCommissions } from "@/lib/foizim/rules";
 import { MONTHS_LONG } from "@/lib/dashboard/format";
 import { money } from "@/lib/kassa/rules";
+import { PageMotion } from "@/components/page-motion";
 
 
 export const metadata: Metadata = { title: "Sotuv rejasi — Admin | BUYUK KARAVAN" };
@@ -68,5 +69,6 @@ export default async function SalesPlanPage({ searchParams }: { searchParams: Pr
     </> : <div className="bk-empty"><strong>Bu davrda reja kiritilmagan</strong><span>“Sotuvchilar” bo‘limida har bir sotuvchiga reja kiriting.</span><Link className="bk-btn is-primary" href={peopleHref}>Reja kiritish</Link></div>}
     {user.role === "SUPER_ADMIN" && <MyCommissionBlock periodId={period.id} keys={keys} month={search.foizim}/>}
     {data.board.withoutPlan.length > 0 && <p className="bk-muted">Rejasi yo‘q faol sotuvchilar: {data.board.withoutPlan.map(person => person.name).join(", ")} · <Link href={peopleHref}>reja kiritish</Link></p>}
+    <PageMotion/>
   </div>;
 }

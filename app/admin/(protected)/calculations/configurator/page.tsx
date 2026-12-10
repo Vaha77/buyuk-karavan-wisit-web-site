@@ -5,6 +5,7 @@ import { getUsdUzsRate } from "@/lib/currency/cbu";
 import { getDb } from "@/lib/db";
 import { kitTemplatesForView } from "@/lib/sex/kit-service";
 import "@/components/admin/sex/sex.css";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Komplekt konfiguratori — Admin | BUYUK KARAVAN" };
 
@@ -16,6 +17,6 @@ export default async function KitConfiguratorPage() {
     getDb().lead.findMany({ where: { customerName: { not: null } }, select: { id: true, customerName: true, region: true }, orderBy: { createdAt: "desc" }, take: 200 }),
     getUsdUzsRate().catch(() => null),
   ]);
-  return <KitConfigurator templates={templates} showMargin={user.role === "SUPER_ADMIN"} usdToUzs={rate ? Number(rate.rate) : null}
-    customers={customers} leads={leads.map(lead => ({ id: lead.id, name: [lead.customerName, lead.region].filter(Boolean).join(" · ") }))}/>;
+  return <><KitConfigurator templates={templates} showMargin={user.role === "SUPER_ADMIN"} usdToUzs={rate ? Number(rate.rate) : null}
+    customers={customers} leads={leads.map(lead => ({ id: lead.id, name: [lead.customerName, lead.region].filter(Boolean).join(" · ") }))}/><PageMotion/></>;
 }

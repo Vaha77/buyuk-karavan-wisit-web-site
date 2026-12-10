@@ -131,8 +131,8 @@ export function calloutBox(x: number, y: number, text: string, s = 1, view: View
 export function Callout({ x, y, text, s = 1, view }: { x: number; y: number; text: string; s?: number; view?: View }) {
   const box = calloutBox(x, y, text, s, view);
   return <g aria-hidden="true">
-    <line x1={x} y1={y} x2={box.x > x ? box.x : box.x + box.w} y2={box.y + 11 * s} stroke="rgba(255,255,255,.4)" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
-    <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={6 * s} fill="#12121c" stroke="rgba(255,255,255,.14)" vectorEffect="non-scaling-stroke"/>
-    <text x={box.x + 6 * s} y={box.y + 14 * s} style={{ fill: "#fff", fontSize: 11 * s, fontWeight: 700 }}>{text}</text>
+    <line x1={x} y1={y} x2={box.x > x ? box.x : box.x + box.w} y2={box.y + 11 * s} stroke="var(--dim)" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+    <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={6 * s} fill="var(--s2)" stroke="var(--bd2)" vectorEffect="non-scaling-stroke"/>
+    <text x={box.x + 6 * s} y={box.y + 14 * s} style={{ fill: "var(--tx)", fontSize: 11 * s, fontWeight: 700 }}>{text}</text>
   </g>;
 }

@@ -4,6 +4,7 @@ import { requireSeller } from "@/lib/auth/require-admin";
 import { listOffers } from "@/lib/offers/service";
 import { formatUsd } from "@/lib/dashboard/format";
 import { OfferActions } from "@/components/admin/bklead/offer-form";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Mening takliflarim | BUYUK KARAVAN" };
 
@@ -18,5 +19,6 @@ export default async function MyOffersPage() {
         <OfferActions id={offer.id}/>
       </div>)}</div> : <div className="bk-empty">Hali taklif yo‘q. “+ Yangi taklif” ni bosing.</div>}
     </section>
+    <PageMotion/>
   </div>;
 }

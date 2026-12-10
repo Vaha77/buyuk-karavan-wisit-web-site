@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { daysWithoutPurchase, dayNumber, isDue } from "@/lib/customers/seller-rules";
 import { formatDayMonth, formatInt } from "@/lib/dashboard/format";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Nazorat — Admin | BUYUK KARAVAN" };
 
@@ -42,5 +43,6 @@ export default async function ControlPage() {
         <span className={`sl-days${daysWithoutPurchase(customer, today) >= customer.callIntervalDays ? " is-red" : " is-yellow"}`}>{daysWithoutPurchase(customer, today)} kun</span>
       </div>)}</div>
     </section>)}
+    <PageMotion/>
   </div>;
 }

@@ -8,6 +8,7 @@ import { formatDecimal, formatUsd } from "@/lib/dashboard/format";
 import { CorrectionReviewButtons, PurchaseReviewButtons, RejectedOrderButtons, StoreDiffButton } from "@/components/admin/bklead/purchase-review";
 import { sellerOptions } from "@/lib/sex/queries";
 import { orderTitle } from "@/lib/sex/bot-text";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Tasdiqlash kerak — Admin | BUYUK KARAVAN" };
 
@@ -83,5 +84,6 @@ export default async function PurchasesReviewPage() {
         </tr>)}</tbody>
       </table></div>
     </section>}
+    <PageMotion/>
   </div>;
 }

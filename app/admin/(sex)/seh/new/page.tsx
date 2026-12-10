@@ -7,6 +7,7 @@ import { customerOptions, sellerCustomers, sellerOptions } from "@/lib/sex/queri
 import { canCreateOrders, priceAccess } from "@/lib/sex/rules";
 import { loadZborkaCatalog } from "@/lib/sex/service";
 import { withoutPrices } from "@/lib/sex/zborka";
+import { PageMotion } from "@/components/page-motion";
 
 const EMPTY_CATALOG = { groups: [], receivers: {}, condensers: [], standardCondenserCategoryId: null, notice: null };
 
@@ -23,5 +24,5 @@ export default async function NewSexOrderPage({ searchParams }: { searchParams: 
   // Prays prices only for roles that may see them.
   const withPrices = priceAccess(user.role) !== "none";
   const parts = groups.flatMap(group => group.items.map(item => ({ id: item.id, label: item.label, group: group.name, ...(withPrices ? { basePriceUsd: item.basePriceUsd } : {}) })));
-  return <NewOrder type={kind} userName={user.name} customers={customers} catalog={withPrices ? catalog : withoutPrices(catalog)} parts={parts} sellers={sellers} initialSeller={seller ?? null} hidePrices={!withPrices}/>;
+  return <><NewOrder type={kind} userName={user.name} customers={customers} catalog={withPrices ? catalog : withoutPrices(catalog)} parts={parts} sellers={sellers} initialSeller={seller ?? null} hidePrices={!withPrices}/><PageMotion/></>;
 }

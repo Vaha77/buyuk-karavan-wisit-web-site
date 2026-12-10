@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageMotion } from "@/components/page-motion";
 import { notFound } from "next/navigation";
 import { ProductForm } from "@/components/admin/product-form";
 import { getAdminProductById } from "@/lib/products/queries";
@@ -11,5 +12,5 @@ export default async function Page({ params }: Props) {
   const { id } = await params;
   const [product,categories,exchangeRate,logs] = await Promise.all([getAdminProductById(id),getAdminProductCategories(),getUsdUzsRate(),getDb().auditLog.findMany({where:{entityType:"PRODUCT",entityId:id},orderBy:{createdAt:"desc"},take:100})]);
   if (!product) notFound();
-  return <><ProductForm product={product} categories={categories} exchangeRate={exchangeRate}/><ProductAuditHistory logs={logs}/></>;
+  return <><ProductForm product={product} categories={categories} exchangeRate={exchangeRate}/><ProductAuditHistory logs={logs}/><PageMotion/></>;
 }

@@ -8,6 +8,7 @@ import { formatDecimal, formatUsd } from "@/lib/dashboard/format";
 import { customerRegionName } from "@/lib/dashboard/regions";
 import { NotLinked } from "@/components/admin/bklead/not-linked";
 import { PurchaseForm } from "@/components/admin/bklead/seller";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Xarid kiritish | BUYUK KARAVAN" };
 
@@ -38,5 +39,6 @@ export default async function PurchasePage({ searchParams }: { searchParams: Pro
         {row.rejectReason && <small className="bk-muted">Sabab: {row.rejectReason}</small>}
       </li>)}</ul></> : <div className="bk-empty">Hali xarid kiritilmagan.</div>}
     </section>
+    <PageMotion/>
   </div>;
 }

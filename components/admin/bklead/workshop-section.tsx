@@ -28,20 +28,20 @@ export async function WorkshopSection({ period }: { period: Period }) {
     </div>
 
     <div className="bk-grid-4">
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Jami zakazlar<span className="bk-kpi-icon"><Wrench size={16}/></span></div><strong>{formatInt(kpis.total)}</strong>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Jami zakazlar<span className="bk-kpi-icon"><Wrench size={16}/></span></div><strong>{formatInt(kpis.total)}</strong>
         <span className="bk-kpi-foot"><span className={`bk-delta${change.direction === "down" ? " is-down" : ""}`}>{DeltaIcon && <DeltaIcon size={12}/>}{change.text}</span>oldingi davrga nisbatan</span>
         <span className="bk-kpi-foot">Agregat {formatInt(kpis.agregat)} · Zapchast {formatInt(kpis.zapchast)}</span></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Hozir sehda<span className="bk-kpi-icon is-orange"><Factory size={16}/></span></div><strong>{formatInt(inShop)}</strong>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Hozir sehda<span className="bk-kpi-icon is-orange"><Factory size={16}/></span></div><strong>{formatInt(inShop)}</strong>
         <span className="bk-kpi-foot">Yangi {formatInt(kpis.now.new)} · Navbatda {formatInt(kpis.now.accepted)} · Terilmoqda {formatInt(kpis.now.started)}</span></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Chiqib ketdi<span className="bk-kpi-icon"><PackageCheck size={16}/></span></div><strong>{formatInt(kpis.issued)}</strong>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Chiqib ketdi<span className="bk-kpi-icon"><PackageCheck size={16}/></span></div><strong>{formatInt(kpis.issued)}</strong>
         <span className="bk-kpi-foot"><span className="bk-delta">{formatUsd(kpis.issuedUsd)}</span>prays narxida (zakazdagi narx)</span></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">O‘rtacha tayyorlash vaqti<span className="bk-kpi-icon"><Timer size={16}/></span></div><strong>{formatPrepTime(kpis.prepSeconds)}</strong>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">O‘rtacha tayyorlash vaqti<span className="bk-kpi-icon"><Timer size={16}/></span></div><strong>{formatPrepTime(kpis.prepSeconds)}</strong>
         <span className="bk-kpi-foot">{kpis.overdue ? <><span className="bk-delta is-red">{formatInt(kpis.overdue)} ta</span>muddati o‘tgan</> : "Qabul qilindi → chiqib ketdi · muddati o‘tgan yo‘q"}</span></div>
     </div>
 
     <div className="bk-grid-main">
       <section className="bk-card" aria-labelledby="bk-sex-weekly-title">
-        <div className="bk-card-head"><div><h2 id="bk-sex-weekly-title">Seh dinamikasi</h2><span className="bk-muted">So‘nggi 12 hafta, haftalik</span></div><div className="bk-legend"><span><i style={{ background: "var(--chart-bar)", borderRadius: "50%" }}/>Kelgan zakazlar</span><span><i style={{ background: "#22d3ee", borderRadius: "50%" }}/>Chiqib ketgan</span></div></div>
+        <div className="bk-card-head"><div><h2 id="bk-sex-weekly-title">Seh dinamikasi</h2><span className="bk-muted">So‘nggi 12 hafta, haftalik</span></div><div className="bk-legend"><span><i style={{ background: "var(--chart-bar)", borderRadius: "50%" }}/>Kelgan zakazlar</span><span><i style={{ background: "var(--mut)", borderRadius: "50%" }}/>Chiqib ketgan</span></div></div>
         <WeeklyLines unit="zakaz" weeks={weekly.map(week => ({ label: formatDayMonth(new Date(`${week.week}T12:00:00+05:00`)), leads: week.incoming, calculations: week.issued }))} label="So‘nggi 12 haftada kelgan va chiqib ketgan seh zakazlari"/>
       </section>
       <section className="bk-card" aria-labelledby="bk-sex-top-title" style={{ display: "grid", alignContent: "start", gap: 14 }}>

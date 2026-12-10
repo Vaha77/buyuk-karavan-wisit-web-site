@@ -47,7 +47,7 @@ function OfficeSvg({ layout, product, photo }: { layout: OfficeLayout; product: 
     <rect width="100%" height="100%" fill="#08080f"/>
     <rect x={layout.bounds.x} y={layout.bounds.y} width={layout.bounds.width} height={layout.bounds.height} fill="#0e0e18"/>
     <rect x={layout.bounds.x} y={layout.bounds.y} width={layout.bounds.width} height={layout.bounds.height} fill={`url(#${gridId})`}/>
-    <rect x={layout.workZone.x} y={layout.workZone.y} width={layout.workZone.width} height={layout.workZone.height} rx="28" fill="#7c5cff" fillOpacity=".07" stroke="#7c5cff" strokeOpacity=".55" strokeWidth="2" strokeDasharray="10 9"/>
+    <rect x={layout.workZone.x} y={layout.workZone.y} width={layout.workZone.width} height={layout.workZone.height} rx="28" fill="#D7F34A" fillOpacity=".07" stroke="#D7F34A" strokeOpacity=".55" strokeWidth="2" strokeDasharray="10 9"/>
     <rect x={layout.workZone.x + 22} y={layout.workZone.y + 18} width="118" height="30" rx="10" fill="#161624" stroke="#2b2b40"/>
     <text x={layout.workZone.x + 81} y={layout.workZone.y + 38} textAnchor="middle" className="office-zone-title">ISH ZONASI</text>
     <g filter={`url(#office-shadow-${layout.name})`}>{layout.desks.map((desk, index) => <OfficeDesk key={desk.id} desk={desk} vacant={index >= 2} compact={compact}/>)}</g>

@@ -5,6 +5,7 @@ import { myDueCustomers, toRow } from "@/lib/customers/seller-queries";
 import { formatDayMonth } from "@/lib/dashboard/format";
 import { NotLinked } from "@/components/admin/bklead/not-linked";
 import { ContactButton, DaysBadge } from "@/components/admin/bklead/seller";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Bugun qo‘ng‘iroq | BUYUK KARAVAN" };
 
@@ -20,5 +21,6 @@ export default async function TodayPage() {
       <span className="bk-muted" style={{ fontSize: 12 }}>Oraliq: {row.callIntervalDays} kun{row.nextContact ? ` · kelishilgan sana: ${formatDayMonth(new Date(row.nextContact))}` : ""}</span>
       <div className="bk-actions">{row.phone && <a className="bk-btn" href={`tel:${row.phone}`}>Qo‘ng‘iroq qilish</a>}<ContactButton customerId={row.id} customerName={row.name}/></div>
     </article>)}</div> : <div className="bk-empty"><strong>Bugun qo‘ng‘iroq qilinadigan mijoz yo‘q</strong><span>Hammasi joyida.</span></div>}
+    <PageMotion/>
   </div>;
 }

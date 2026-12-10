@@ -21,12 +21,13 @@ import { LazyRegionMap } from "@/components/admin/bklead/lazy";
 import { CustomerRanking } from "@/components/admin/bklead/customer-ranking";
 import { WorkshopSection } from "@/components/admin/bklead/workshop-section";
 import { WorkshopSectionSkeleton } from "@/components/admin/skeletons";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "BKLead Dashboard — Admin | BUYUK KARAVAN" };
 type Search = { range?: string; from?: string; to?: string; cyear?: string };
 
 const DEFAULT_TIPS = { all: "Xorijdan kelgan lidlar uchun rus tilidagi reklama va Telegram orqali javob berish tavsiya etiladi." };
-const DYNAMICS = { leads: { name: "Lidlar", color: "#7c5cff", unit: "" }, seh: { name: "Seh zakazlari", color: "#ecc96b", unit: "" }, sales: { name: "Sotuvlar", color: "#22d3ee", unit: "$" } } as const;
+const DYNAMICS = { leads: { name: "Lidlar", color: "#D7F34A", unit: "" }, seh: { name: "Seh zakazlari", color: "#D7F34A", unit: "" }, sales: { name: "Sotuvlar", color: "#D7F34A", unit: "$" } } as const;
 const LEVEL_CHIPS = [{ label: "Yangi", tone: "info" }, { label: "Bog‘lanildi", tone: "wait" }, { label: "Hisob-kitob", tone: "wait" }, { label: "Taklif yuborildi", tone: "gold" }, { label: "Sotuv", tone: "ok" }] as const;
 const PERIOD_CHIPS = [{ key: "month", label: "Bu oy" }, { key: "7d", label: "Hafta" }, { key: "today", label: "Bugun" }] as const;
 
@@ -80,7 +81,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const series = (key: "leads" | "calculations" | "seh" | "sales") => weekly.map(week => week[key]);
   const dynamics: DynamicsMetric[] = dynamicsMetrics(user.role).map(key => {
     const change = periodChange(series(key));
-    return { key, ...DYNAMICS[key], values: series(key).slice(-12), total: change.total, change, ...(key === "leads" ? { extra: { name: "Hisob-kitoblar", color: "#E07A2E", values: series("calculations").slice(-12) } } : {}) };
+    return { key, ...DYNAMICS[key], values: series(key).slice(-12), total: change.total, change, ...(key === "leads" ? { extra: { name: "Hisob-kitoblar", color: "#8B8B93", values: series("calculations").slice(-12) } } : {}) };
   });
 
   return <div className="bk">
@@ -102,12 +103,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     </GlassCard>}
 
     <div className="bk-grid-4">
-      <div className="bk-card bk-kpi rv"><div className="bk-kpi-top">Jami lidlar<span className="bk-kpi-icon"><MessageSquare size={16}/></span></div><strong><StatCounter value={kpis.leads}/></strong>
+      <div data-card className="bk-card bk-kpi rv"><div className="bk-kpi-top">Jami lidlar<span className="bk-kpi-icon"><MessageSquare size={16}/></span></div><strong><StatCounter value={kpis.leads}/></strong>
         <span className="bk-kpi-foot"><Delta current={kpis.leads} previous={kpis.prevLeads} suffix=""/>O‘zbekiston {formatInt(kpis.uz)} · xorij {formatInt(kpis.foreign)}{kpis.unknown ? ` · aniqlanmagan ${formatInt(kpis.unknown)}` : ""}</span></div>
-      <div className="bk-card bk-kpi rv"><div className="bk-kpi-top">Yangi (ishlanmagan) lidlar<span className="bk-kpi-icon is-orange"><Clock3 size={16}/></span></div><strong><StatCounter value={kpis.fresh}/></strong>
+      <div data-card className="bk-card bk-kpi rv"><div className="bk-kpi-top">Yangi (ishlanmagan) lidlar<span className="bk-kpi-icon is-orange"><Clock3 size={16}/></span></div><strong><StatCounter value={kpis.fresh}/></strong>
         <span className="bk-kpi-foot">{kpis.stale ? <><span className="bk-delta is-alert">{formatInt(kpis.stale)} ta</span>24 soatdan ortiq javobsiz</> : "Hammasiga 24 soat ichida javob berilgan"}</span></div>
-      <div className="bk-card bk-kpi rv"><div className="bk-kpi-top">Tasdiqlangan sotuvlar<span className="bk-kpi-icon"><CheckCircle2 size={16}/></span></div><strong><StatCounter value={kpis.sales}/></strong><Delta current={kpis.sales} previous={kpis.prevSales}/></div>
-      <div className="bk-card bk-kpi rv"><div className="bk-kpi-top">Konversiya (lid → sotuv)<span className="bk-kpi-icon"><TrendingUp size={16}/></span></div><strong>{formatPercent(conversion)}</strong>
+      <div data-card className="bk-card bk-kpi rv"><div className="bk-kpi-top">Tasdiqlangan sotuvlar<span className="bk-kpi-icon"><CheckCircle2 size={16}/></span></div><strong><StatCounter value={kpis.sales}/></strong><Delta current={kpis.sales} previous={kpis.prevSales}/></div>
+      <div data-card className="bk-card bk-kpi rv"><div className="bk-kpi-top">Konversiya (lid → sotuv)<span className="bk-kpi-icon"><TrendingUp size={16}/></span></div><strong>{formatPercent(conversion)}</strong>
         <span className="bk-kpi-foot"><span className={`bk-delta${conversionChange < 0 ? " is-down" : ""}`}>{conversionChange < 0 ? <ArrowDownRight size={12}/> : <ArrowUpRight size={12}/>}{formatDecimal(Math.abs(conversionChange))} p.p.</span>oldingi davrga nisbatan</span></div>
     </div>
 
@@ -139,7 +140,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div><h2 id="bk-links-title">Linklar samaradorligi</h2><span className="bk-muted">Referal linklar orqali kelganlar va ularning oxirgi harakati · {period.label.toLocaleLowerCase("uz-UZ")} · zayavkalar bo‘yicha saralangan</span></div>
         <div className="bk-actions"><Link className="bk-btn" href={`/admin/links${query}`}>Barcha linklar</Link><Link className="bk-btn is-primary" href="/admin/links/new"><Plus size={15}/>Yangi link</Link></div>
       </div>
-      <div className="bk-legend" style={{ marginBottom: 10 }}><span><i style={{ background: "rgba(255,255,255,.14)" }}/>Ko‘rib chiqib ketdi</span><span><i style={{ background: "#a78bfa" }}/>Qiziqdi (mahsulot ko‘rdi, 30 s+)</span><span><i style={{ background: "#7c5cff" }}/>Bog‘lanishga urindi (tel / Telegram / Madina)</span><span><i style={{ background: "#22d3ee" }}/>Zayavka qoldirdi</span></div>
+      <div className="bk-legend" style={{ marginBottom: 10 }}><span><i style={{ background: "var(--s3)" }}/>Ko‘rib chiqib ketdi</span><span><i style={{ background: "#5E5E66" }}/>Qiziqdi (mahsulot ko‘rdi, 30 s+)</span><span><i style={{ background: "#8B8B93" }}/>Bog‘lanishga urindi (tel / Telegram / Madina)</span><span><i style={{ background: "#D7F34A" }}/>Zayavka qoldirdi</span></div>
       {linkRows.length ? <div className="bk-table-wrap"><table className="bk-table">
         <thead><tr><th>Link</th><th className="is-left">Tashrifchilar harakati</th><th>Klik</th><th>Zayavka</th><th>Sotuv</th><th>Konv.</th></tr></thead>
         <tbody>{linkRows.map(row => {
@@ -147,7 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           return <tr key={row.id}>
             <td><div className="bk-link-cell"><SourceIcon source={row.source}/><div><Link href={`/admin/links/${row.id}`}>{row.name}</Link><small>/r/{row.slug}</small></div></div></td>
             <td className="is-left" style={{ width: "40%" }}><div className="bk-stack" style={{ width: `${Math.max(4, (row.clicks / maxClicks) * 100)}%` }} role="img" aria-label={`Ketdi ${row.segments.left}, qiziqdi ${row.segments.interested}, bog‘lanish ${row.segments.contact}, zayavka ${row.segments.lead}`}>
-              {segment(row.segments.left, "rgba(255,255,255,.14)")}{segment(row.segments.interested, "#a78bfa")}{segment(row.segments.contact, "#7c5cff")}{segment(row.segments.lead, "#22d3ee")}
+              {segment(row.segments.left, "var(--s3)")}{segment(row.segments.interested, "#5E5E66")}{segment(row.segments.contact, "#8B8B93")}{segment(row.segments.lead, "#D7F34A")}
             </div></td>
             <td>{formatInt(row.clicks)}</td><td className="is-strong">{formatInt(row.leads)}</td><td>{formatInt(row.sales)}</td>
             <td className={row.clicks >= 50 && row.conversion < 2 ? "is-orange" : "is-strong"}>{formatPercent(row.conversion)}</td>
@@ -191,5 +192,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <CustomerRanking data={customerYear} now={today} canEdit={boss} uzsPerUsd={rate ? Number(rate.rate) : null} yearHref={year => { const next = new URLSearchParams(query.replace(/^\?/, "")); if (year !== today.year) next.set("cyear", String(year)); const text = next.toString(); return `/admin${text ? `?${text}` : ""}`; }}/>
 
     {boss && <Suspense key={query} fallback={<WorkshopSectionSkeleton/>}><WorkshopSection period={period}/></Suspense>}
+    <PageMotion/>
   </div>;
 }

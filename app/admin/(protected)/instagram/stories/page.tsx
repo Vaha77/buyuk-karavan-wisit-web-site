@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { getAccountOptions } from "@/lib/instagram/queries";
 import { FIRST_ACCOUNT_ID } from "@/lib/instagram/service";
 import { superAdminChats } from "@/lib/stories/service";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Instagram storislar — Admin | BUYUK KARAVAN" };
 export const maxDuration = 60;
@@ -31,5 +32,6 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
       items={items.map(item => ({ id: item.id, videoUrl: item.videoUrl, caption: item.caption, scheduledAt: item.scheduledAt.toISOString(), status: item.status, error: item.error, attempts: item.attempts, publishedAt: item.publishedAt?.toISOString() ?? null, durationMs: item.durationMs, width: item.width, height: item.height, approvedBy: item.approvedBy }))}
       telegramLinked={chats.length > 0} publishReady={env.publish} apiReady={env.api}
     />
+    <PageMotion/>
   </div>;
 }
