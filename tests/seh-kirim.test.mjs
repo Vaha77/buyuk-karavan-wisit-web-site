@@ -297,3 +297,20 @@ test("sidebar: \"Seh oldi-berdi\" after Kassa only in the Super Admin Do‘kon b
   assert.doesNotMatch(shell.replace(block, ""), /href="\/admin\/seh-kirim"/);
   assert.match(await source("lib/admin/shell-data.ts"), /user\.role === "SUPER_ADMIN" \? Prisma\.sql`\(SELECT count\(\*\) FROM "SehItem"/);
 });
+
+test("search: \"dd 160\" finds only DD-160A / DD 160 A rows, Oy yakuni and Excel use the same filter", async () => {
+  const row = (id, message, name, person = "Eshobod", text = `${name} = 1ta`) => ({ id, source: "UCS", name, normName: core.normName(name), qty: 1, direction: "OUT", kirimAt: null, person, message: { id: message, text } });
+  const rows = [
+    row("a", "m1", "DD-160A"), row("b", "m2", "DD 160 A"), row("c", "m3", "DD 60 A"),
+    row("d", "m4", "DJ 55 A", "Eshobod", "DD 160 A = 1ta\nDJ 55 A = 2ta"), row("e", "m4", "DD 160 A", "Eshobod", "DD 160 A = 1ta\nDJ 55 A = 2ta"),
+    row("f", "m5", "Truba f12", "Tohir aka", "Truba f12 = 1ta (chillerga ishlatildi)"),
+  ];
+  assert.deepEqual(core.searchRows(rows, "dd 160").map(item => item.id), ["a", "b", "e"]);
+  assert.deepEqual(core.summarize(core.searchRows(rows, "dd 160"), "UCS").map(total => [total.normName, total.out]), [["dd160a", 3]]);
+  assert.deepEqual(core.searchRows(rows, "TOHIR-AKA").map(item => item.id), ["f"]);
+  assert.deepEqual(core.searchRows(rows, "chillerga").map(item => item.id), ["f"]); // the original text
+  assert.equal(core.searchRows(rows, "  ").length, rows.length);
+  const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
+  assert.match(page, /const rows = searchRows\(all, search\.q\);[\s\S]*const totals = summarize\(rows, source\)/);
+  assert.match(excel, /searchRows\(await getSehRows\(source, month\), params\.get\("q"\)/);
+});

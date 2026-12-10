@@ -118,6 +118,17 @@ export function monthList(first: string | null, open: string, current: string) {
   return keys;
 }
 
+/** "🔍 Qidirish": by the normName rule ("dd 160" finds DD-160A and DD 160 A) in the name and Kim oldi / Kimga; the original text
+ *  only for messages none of whose rows matched by name (else every row of a many-row message would match). */
+export function searchRows<T extends { name: string; normName: string; person: string | null; message: { id: string; text: string } }>(rows: T[], q?: string) {
+  const key = normName(q ?? "");
+  if (!key) return rows;
+  const has = (value: string | null) => !!value && normName(value).includes(key);
+  const own = (row: T) => row.normName.includes(key) || has(row.name) || has(row.person);
+  const named = new Set(rows.filter(own).map(row => row.message.id));
+  return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
+}
+
 type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
 /** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
 export function summarize(rows: SummaryRow[], source: Source) {
