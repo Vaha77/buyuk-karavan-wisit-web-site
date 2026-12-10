@@ -274,7 +274,7 @@ function PlannerSvg({
             <path
               d="M 1 0 L 0 0 0 1"
               fill="none"
-              stroke="rgba(255,255,255,.09)"
+              style={{ stroke: "var(--bd)" }}
               strokeWidth=".025"
             />
           </pattern>

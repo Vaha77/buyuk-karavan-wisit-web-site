@@ -3,7 +3,7 @@ import type { OfficeLayout } from "./office-layout";
 export function OfficeTennis({ table }: { table: OfficeLayout["tennisTable"] }) {
   return <g aria-label="Dam olish zonasi, stol tennisi">
     <text x={table.x} y={table.y - 24} className="office-zone-title">DAM OLISH</text>
-    <rect x={table.x} y={table.y} width={table.width} height={table.height} rx="16" fill="#3b2f8f" stroke="#2b2b40" strokeWidth="4"/>
+    <rect x={table.x} y={table.y} width={table.width} height={table.height} rx="16" fill="#3a3d33" stroke="#2b2b40" strokeWidth="4"/>
     <rect x={table.x + 10} y={table.y + 10} width={table.width - 20} height={table.height - 20} rx="9" fill="none" stroke="#fff" strokeWidth="3" opacity=".9"/>
     <line x1={table.x + table.width / 2} y1={table.y + 10} x2={table.x + table.width / 2} y2={table.y + table.height - 10} stroke="#fff" strokeWidth="3"/>
     <line x1={table.x + table.width / 2 - 6} y1={table.y - 5} x2={table.x + table.width / 2 - 6} y2={table.y + table.height + 5} stroke="#cfd2e2" strokeWidth="4"/>

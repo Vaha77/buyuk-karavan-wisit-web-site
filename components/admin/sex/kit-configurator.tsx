@@ -108,7 +108,7 @@ export function KitConfigurator({ templates, showMargin, usdToUzs, customers, le
             {isOpen && <div className="sx-options">{template.options[slot.key].map((item, index) => {
               const on = item.key === option?.key, diff = Math.round((item.price - (option?.price ?? 0)) * 100) / 100;
               return <button key={item.key} type="button" className="sx-option" aria-pressed={on} onClick={() => change(() => setSelection({ ...selection, [slot.key]: item.key }))}>
-                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}><b style={{ fontSize: 15 }}>{item.name}{index === 0 ? " · standart" : ""}</b><span style={{ fontSize: 13, fontWeight: 800, color: on ? "#7c5cff" : diff > 0 ? "#f4f5fb" : "#34d399" }}>{on ? "tanlangan" : formatSignedUsd(diff)}</span></span>
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}><b style={{ fontSize: 15 }}>{item.name}{index === 0 ? " · standart" : ""}</b><span style={{ fontSize: 13, fontWeight: 800, color: on ? "var(--limeTx)" : diff > 0 ? "var(--tx)" : "#34d399" }}>{on ? "tanlangan" : formatSignedUsd(diff)}</span></span>
                 {item.spec && <span className="sx-muted">{item.spec}</span>}
                 <span style={{ fontSize: 13, fontWeight: 700 }}>Prays: {formatUsd(item.price)} · <span style={{ color: "var(--limeTx)" }}>Sotuv: {formatUsd(sellPrice(item.price, markup))}</span></span>
               </button>;
@@ -119,8 +119,8 @@ export function KitConfigurator({ templates, showMargin, usdToUzs, customers, le
         <div className="sx-card" style={{ gap: 12 }}>
           <div className="sx-card-head"><h3>Qo‘shimchalar <span className="sx-muted" style={{ fontSize: 13, fontWeight: 600 }}>· prays narxida</span></h3><button type="button" className="sx-btn is-dashed" style={{ height: 36 }} onClick={() => change(() => setExtras([...extras, { name: "", price: "" }]))}>+ Qator qo‘shish</button></div>
           {extras.map((extra, index) => <div key={index} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 10, padding: "8px 0", borderTop: "1px solid var(--bd)" }}>
-            <label className="sx-field" style={{ flex: "1 1 220px", fontSize: 12, color: "#8b90a6" }}>Nomi<input value={extra.name} onChange={event => change(() => setExtras(extras.map((row, i) => i === index ? { ...row, name: event.target.value } : row)))} maxLength={200} style={{ height: 40, fontSize: 14 }}/></label>
-            <label className="sx-field" style={{ width: 140, fontSize: 12, color: "#8b90a6" }}>Narx, $<input value={extra.price} onChange={event => change(() => setExtras(extras.map((row, i) => i === index ? { ...row, price: event.target.value } : row)))} inputMode="decimal" placeholder="0" style={{ height: 40, fontSize: 14 }}/></label>
+            <label className="sx-field" style={{ flex: "1 1 220px", fontSize: 12, color: "var(--mut)" }}>Nomi<input value={extra.name} onChange={event => change(() => setExtras(extras.map((row, i) => i === index ? { ...row, name: event.target.value } : row)))} maxLength={200} style={{ height: 40, fontSize: 14 }}/></label>
+            <label className="sx-field" style={{ width: 140, fontSize: 12, color: "var(--mut)" }}>Narx, $<input value={extra.price} onChange={event => change(() => setExtras(extras.map((row, i) => i === index ? { ...row, price: event.target.value } : row)))} inputMode="decimal" placeholder="0" style={{ height: 40, fontSize: 14 }}/></label>
             <button type="button" className="sx-btn is-danger-ghost" style={{ width: 40, height: 40, padding: 0, fontSize: 18 }} onClick={() => change(() => setExtras(extras.filter((_, i) => i !== index)))} aria-label="Qatorni o‘chirish">×</button>
           </div>)}
         </div>

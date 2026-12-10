@@ -6,6 +6,7 @@ import { tashkentYearMonth } from "@/lib/dashboard/period";
 import { getLinkableAgents, getSalesPeople, getSalesPeriods, pickPeriod } from "@/lib/sales-plan/queries";
 import { PeriodSelect } from "@/components/admin/bklead/sales-plan-client";
 import { PeriodsManager, SalesPeopleManager } from "@/components/admin/bklead/sales-plan-people";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Sotuvchilar — Sotuv rejasi | BUYUK KARAVAN" };
 
@@ -22,5 +23,6 @@ export default async function SalesPlanPeoplePage({ searchParams }: { searchPara
     </div>
     <SalesPeopleManager people={people} period={period} agents={agents}/>
     <PeriodsManager key={period?.id ?? "none"} periods={periods} period={period} people={people}/>
+    <PageMotion/>
   </div>;
 }

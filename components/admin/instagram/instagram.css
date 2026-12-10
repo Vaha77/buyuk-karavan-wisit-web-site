@@ -102,7 +102,7 @@
 .igs-map{width:100%;height:auto;display:block}
 .igs-country{transition:fill .2s}.igs-country:hover{stroke:var(--igs-ink);stroke-width:1.6}
 .igs-map-label text{text-anchor:middle;font-weight:800;fill:var(--igs-ink);paint-order:stroke;stroke:color-mix(in srgb,var(--bg) 80%,transparent);stroke-width:3px;pointer-events:none}
-.igs-map-label.is-dark text{fill:var(--tx);stroke:rgba(0,0,0,.5)}
+.igs-map-label.is-dark text{fill:var(--ink);stroke:rgba(215,243,74,.6)}
 .igs-map-name{font-size:10px}.igs-map-pct{font-size:12px}
 .igs-scale{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;font-size:12px;color:var(--igs-muted)}
 .igs-scale i{flex:0 0 160px;height:10px;border-radius:6px;background:linear-gradient(90deg,rgba(215,243,74,.12),var(--lime))}.igs-scale small{margin-left:auto;font-size:11px;color:var(--mut)}

@@ -15,6 +15,7 @@ import { BlockSkeleton } from "@/components/admin/skeletons";
 import { sellerChat } from "@/lib/customers/seller-telegram";
 import { TelegramLink } from "@/components/admin/sex/telegram-link";
 import "@/components/admin/sex/sex.css";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Mening dashboardim | BUYUK KARAVAN" };
 
@@ -58,5 +59,6 @@ export default async function MyDashboardPage() {
     <Suspense fallback={null}><AgentBlocks user={user} now={now}/></Suspense>
     <Suspense fallback={<BlockSkeleton height={260}/>}><Queue user={user}/></Suspense>
     <Suspense fallback={<BlockSkeleton height={300}/>}><Leaders user={user} now={now}/></Suspense>
+    <PageMotion/>
   </div>;
 }

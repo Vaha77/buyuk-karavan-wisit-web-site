@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { StatCounter } from "@/components/ui/aurora";
 import { useRouter } from "next/navigation";
 import { Copy, Edit3, Eye, EyeOff, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/products/types";
@@ -80,8 +81,8 @@ export function AdminProductsPage({ products, categories, saved, total, page, pa
   return <div className="admin-products-page" aria-busy={pending}>
     <div className="admin-page-heading"><div><h1>Mahsulotlar</h1><p>Saytdagi mahsulotlarni boshqarish</p></div><Link className="admin-primary-button" href="/admin/products/new"><Plus size={18}/>Yangi mahsulot</Link></div>
     <div className="admin-summary-grid is-five">
-      {[["Jami mahsulotlar",summary.total],["Mavjud",summary.available],["Buyurtma asosida",summary.order],["Yashirilgan",summary.hidden]].map(([label,value]) => <div className="admin-summary-card" key={label}><span>{label}</span><strong>{value}</strong></div>)}
-      <div className="admin-summary-card"><span>Kategoriyalar</span><strong>{categories.length}</strong><small>{categories.filter(item => item.productCount > 0).length} tasida mahsulot bor</small></div>
+      {[["Jami mahsulotlar",summary.total],["Mavjud",summary.available],["Buyurtma asosida",summary.order],["Yashirilgan",summary.hidden]].map(([label,value]) => <div className="admin-summary-card" data-card key={label}><span>{label}</span><strong><StatCounter value={Number(value)}/></strong></div>)}
+      <div className="admin-summary-card" data-card><span>Kategoriyalar</span><strong><StatCounter value={categories.length}/></strong><small>{categories.filter(item => item.productCount > 0).length} tasida mahsulot bor</small></div>
     </div>
     {feedback && <p className="admin-form-feedback" role="status">{feedback}</p>}
     <section className="admin-panel admin-management-panel"><div className="admin-panel-heading"><h2>Mahsulotlar ro‘yxati</h2><span>{rows.length} / {total} ta mahsulot</span></div>

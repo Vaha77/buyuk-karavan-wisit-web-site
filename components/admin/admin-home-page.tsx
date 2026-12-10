@@ -7,6 +7,7 @@ import { homeSectionMeta, type HomeContent, type HomeSectionKey } from "@/data/a
 import { saveHomeContentAction } from "@/app/admin/(protected)/content/home/actions";
 import { VisibilityToggle } from "./home-controls";
 import { HomeSectionEditor } from "./home-section-editors";
+import { PageMotion } from "@/components/page-motion";
 
 function preview(content: HomeContent, key: HomeSectionKey): string {
   switch(key){
@@ -49,5 +50,6 @@ export function AdminHomePage({ initialContent, products }: { initialContent:Hom
     <div className="home-save-status" role="status"><CheckCircle2 size={16}/><span>{error?error:dirty?"Saqlanmagan o‘zgarishlar":saved?"O‘zgarishlar saqlandi":"Barcha o‘zgarishlar saqlangan"}</span><small>{error?"Ma’lumotlar bazasi o‘zgartirilmadi.":"Saqlangan kontent ommaviy saytda ko‘rinadi."}</small></div>
     <div className="home-section-list">{homeSectionMeta.map((item,index)=><HomeSectionCard key={item.key} section={item.key} index={index} content={content} onEdit={()=>setActive(item.key)} onVisibility={isVisible=>update(item.key,{...content[item.key],isVisible} as HomeContent[typeof item.key])}/>)}</div>
     {active&&<><button type="button" className="home-editor-backdrop" aria-label="Tahrirlash oynasini yopish" onClick={()=>setActive(null)}/><aside className="home-editor-drawer" role="dialog" aria-modal="true" aria-label={`${currentMeta?.name} tahrirlash`}><div className="home-editor-header"><div><span>{String(content[active].order).padStart(2,"0")} — HOME PAGE</span><h2>{currentMeta?.name}</h2><p>{currentMeta?.description}</p></div><button type="button" aria-label="Yopish" onClick={()=>setActive(null)}><X size={20}/></button></div><div className="home-editor-body"><div className="home-editor-visibility"><span>Bo‘lim ko‘rinishi</span><VisibilityToggle visible={content[active].isVisible} onChange={isVisible=>update(active,{...content[active],isVisible} as HomeContent[typeof active])}/></div><HomeSectionEditor section={active} content={content} products={products} onChange={update}/></div><div className="home-editor-footer"><button type="button" onClick={()=>setActive(null)}>Yopish</button><button type="button" className="admin-primary-button" disabled={saving} onClick={async()=>{if(await save())setActive(null);}}>{saving?"Saqlanmoqda...":"Saqlash"}</button></div></aside></>}
+    <PageMotion/>
   </div>;
 }

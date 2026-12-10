@@ -29,18 +29,18 @@ function Area({ series }: { series: LeadStats["series"] }) {
   const every = Math.ceil(n / 8), s = tip === null ? null : series[tip];
   return <div className="lc-area" onMouseLeave={() => setTip(null)}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="So‘rovlar dinamikasi">
-      {[0, 1, 2, 3, 4].map(g => <g key={g}><line x1={L} x2={R} y1={T + (B - T) * g / 4} y2={T + (B - T) * g / 4} stroke="rgba(255,255,255,.06)"/><text x={L - 8} y={T + (B - T) * g / 4 + 4} textAnchor="end">{Math.round(max - max * g / 4)}</text></g>)}
+      {[0, 1, 2, 3, 4].map(g => <g key={g}><line x1={L} x2={R} y1={T + (B - T) * g / 4} y2={T + (B - T) * g / 4} stroke="var(--bd)"/><text x={L - 8} y={T + (B - T) * g / 4 + 4} textAnchor="end">{Math.round(max - max * g / 4)}</text></g>)}
       {series.map((p, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 8} textAnchor="middle">{p.label}</text>)}
-      <g className="lc-wipe">{layers}<path d={"M" + series.map((p, i) => `${x(i)},${y(p.answered)}`).join(" L")} fill="none" stroke="#22d3ee" strokeWidth="3" strokeDasharray="6 5"/></g>
+      <g className="lc-wipe">{layers}<path d={"M" + series.map((p, i) => `${x(i)},${y(p.answered)}`).join(" L")} fill="none" stroke="var(--tx)" strokeWidth="3" strokeDasharray="6 5"/></g>
       {series.map((_, i) => <rect key={i} x={x(i) - (R - L) / n / 2} y={T} width={(R - L) / n} height={B - T} fill="transparent" onPointerEnter={() => setTip(i)} onPointerDown={() => setTip(i)}/>)}
     </svg>
-    {s && <div className="lc-tip" style={{ left: `clamp(70px, ${x(tip!) / W * 100}%, calc(100% - 70px))` }}><b>{s.label}</b>{SOURCE_GROUPS.map(([key, name]) => <span key={key}>{name}: {s[key]}</span>)}<span style={{ color: "#22d3ee" }}>Javob berilgan: {s.answered}</span></div>}
+    {s && <div className="lc-tip" style={{ left: `clamp(70px, ${x(tip!) / W * 100}%, calc(100% - 70px))` }}><b>{s.label}</b>{SOURCE_GROUPS.map(([key, name]) => <span key={key}>{name}: {s[key]}</span>)}<span style={{ color: "var(--tx)" }}>Javob berilgan: {s.answered}</span></div>}
   </div>;
 }
 
 function Donut({ sources, total }: { sources: LeadStats["sources"]; total: number }) {
   return <svg className="lc-donut" viewBox="0 0 150 150" aria-hidden>
-    <circle cx="75" cy="75" r="58" stroke="rgba(255,255,255,.07)" pathLength={100}/>
+    <circle cx="75" cy="75" r="58" stroke="var(--s3)" pathLength={100}/>
     {sources.map((s, i) => { const d = s.value / total * 100, style = { "--d": d, strokeDashoffset: -sources.slice(0, i).reduce((sum, p) => sum + p.value / total * 100, 0), transitionDelay: `${300 + i * 250}ms` } as React.CSSProperties; return <circle key={s.key} className="lc-seg" cx="75" cy="75" r="58" stroke={s.color} pathLength={100} style={style}><title>{`${s.name}: ${s.value}`}</title></circle>; })}
     <text x="75" y="75" className="lc-donut-n">{total}</text><text x="75" y="93" className="lc-donut-l">so‘rov</text>
   </svg>;
@@ -57,7 +57,7 @@ export function LeadCharts({ period, stats }: { period: LeadPeriodKey; stats: Le
         <span className={`lc-dl${k.change.down ? " dn" : ""}`}>{k.change.text}</span><Spark values={k.spark} color={k.color}/>
       </div>)}
       <div className="lc-card lc-ring">
-        <svg viewBox="0 0 74 74" aria-hidden><circle cx="37" cy="37" r="30" stroke="rgba(255,255,255,.07)" pathLength={100}/><circle className="lc-seg" cx="37" cy="37" r="30" stroke="url(#lc-ring)" pathLength={100} style={{ "--d": stats.answeredPct } as React.CSSProperties}/><defs><linearGradient id="lc-ring"><stop offset="0" stopColor="#8b5cf6"/><stop offset="1" stopColor="#22d3ee"/></linearGradient></defs></svg>
+        <svg viewBox="0 0 74 74" aria-hidden><circle cx="37" cy="37" r="30" stroke="var(--s3)" pathLength={100}/><circle className="lc-seg" cx="37" cy="37" r="30" stroke="url(#lc-ring)" pathLength={100} style={{ "--d": stats.answeredPct } as React.CSSProperties}/><defs><linearGradient id="lc-ring"><stop offset="0" stopColor="#B8D63A"/><stop offset="1" stopColor="#D7F34A"/></linearGradient></defs></svg>
         <div><span className="lc-lbl">Javob berilgan</span><b className="lc-ring-pct"><Num value={stats.answeredPct}/>%</b><span className="lc-hint">{stats.answered} / {stats.total}</span></div>
       </div>
     </Reveal>
@@ -71,13 +71,13 @@ export function LeadCharts({ period, stats }: { period: LeadPeriodKey; stats: Le
     </div>
     <div className="lc-r3">
       <section className="lc-card"><h3>Sotuv voronkasi</h3><p className="lc-hint">So‘rovdan sotuvgacha</p>
-        {empty ? <Empty/> : <Reveal className="lc-reveal">{stats.funnel.map((f, i) => <div key={f.name} className="lc-it"><div className="lc-row"><span>{f.name}</span><b>{f.value}{i > 0 && <small> · {f.pct}%</small>}</b></div><Bar w={Math.max(f.value / stats.total * 100, f.value ? 3 : 0)} color={["#22d3ee", "#8b5cf6", "#fbbf24", "#34d399"][i]} i={i}/></div>)}</Reveal>}</section>
+        {empty ? <Empty/> : <Reveal className="lc-reveal">{stats.funnel.map((f, i) => <div key={f.name} className="lc-it"><div className="lc-row"><span>{f.name}</span><b>{f.value}{i > 0 && <small> · {f.pct}%</small>}</b></div><Bar w={Math.max(f.value / stats.total * 100, f.value ? 3 : 0)} color={["#8B8B93", "#5E5E66", "#B8D63A", "#D7F34A"][i]} i={i}/></div>)}</Reveal>}</section>
       <section className="lc-card"><h3>Mahsulotlar bo‘yicha</h3><p className="lc-hint">Eng ko‘p so‘ralgan</p>
-        {empty ? <Empty/> : <Reveal className="lc-reveal">{stats.products.map((p, i) => <div key={i} className="lc-it"><div className="lc-row"><span>{p.name}{p.price && <small> · {p.price}</small>}</span><span>{p.value}</span></div><Bar w={p.value / topProduct * 100} color="linear-gradient(90deg,#8b5cf6,#22d3ee)" i={i}/></div>)}</Reveal>}</section>
+        {empty ? <Empty/> : <Reveal className="lc-reveal">{stats.products.map((p, i) => <div key={i} className="lc-it"><div className="lc-row"><span>{p.name}{p.price && <small> · {p.price}</small>}</span><span>{p.value}</span></div><Bar w={p.value / topProduct * 100} color="var(--lime)" i={i}/></div>)}</Reveal>}</section>
       <section className="lc-card"><h3>Qachon yozishadi</h3><p className="lc-hint">Hafta kuni × soat ({String(HEAT_FROM).padStart(2, "0")}–{HEAT_TO})</p>
         {empty ? <Empty/> : <Reveal className="lc-reveal"><div className="lc-heat">
           <span/>{stats.heat[0].map((_, h) => <span key={h}>{h % 2 ? "" : HEAT_FROM + h}</span>)}
-          {stats.heat.map((row, d) => [<span key={`d${d}`}>{WEEKDAYS[d].slice(0, 2)}</span>, ...row.map((v, h) => <i key={`${d}-${h}`} title={`${WEEKDAYS[d]} ${HEAT_FROM + h}:00 — ${v} so‘rov`} style={{ background: `rgba(139,92,246,${(.08 + v / heatMax * .9).toFixed(2)})`, transitionDelay: `${1000 + (d * row.length + h) * 8}ms` }}/>)])}
+          {stats.heat.map((row, d) => [<span key={`d${d}`}>{WEEKDAYS[d].slice(0, 2)}</span>, ...row.map((v, h) => <i key={`${d}-${h}`} title={`${WEEKDAYS[d]} ${HEAT_FROM + h}:00 — ${v} so‘rov`} style={{ background: `rgba(215,243,74,${(.08 + v / heatMax * .9).toFixed(2)})`, transitionDelay: `${1000 + (d * row.length + h) * 8}ms` }}/>)])}
         </div>{stats.peakText && <p className="lc-hint lc-peak">🔥 Eng faol: <b>{stats.peakText}</b></p>}</Reveal>}</section>
     </div>
   </div>;

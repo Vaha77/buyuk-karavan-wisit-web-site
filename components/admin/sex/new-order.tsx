@@ -195,12 +195,12 @@ function AgregatForm({ userName, catalog, customers, sellers, forSeller, hidePri
       <div className="sx-card" style={{ gap: 16 }}>
         <span className="sx-section-label">2 · Nima yig‘iladi</span>
         <div className="sx-tiles">{ASSEMBLIES.map(item => <button key={item.key} type="button" className="sx-tile" aria-pressed={effective === item.key} disabled={!available(item.key)} style={!available(item.key) ? { opacity: .45, cursor: "not-allowed" } : undefined} onClick={() => { setAssembly(item.key); setResult(null); }}><b>{item.name}</b><span>{available(item.key) ? item.sub : "praysda yo‘q"}</span></button>)}</div>
-        {effective === "ch" && <div style={{ display: "grid", gap: 12, borderTop: "1px solid rgba(255,255,255,.09)", paddingTop: 16 }}>
+        {effective === "ch" && <div style={{ display: "grid", gap: 12, borderTop: "1px solid var(--bd)", paddingTop: 16 }}>
           <p className="sx-note">Chillerning tayyor sxemasi yo‘q: tarkibini yozing. Narxni kiriting yoki bo‘sh qoldiring — “kelishiladi”.</p>
-          <label className="sx-field">Tarkibi <small>· majburiy</small><textarea value={composition} onChange={event => { setComposition(event.target.value); setResult(null); }} rows={4} maxLength={1000} required placeholder="Masalan: 2 × Bitzer 4FES-5Y, plastinkali isparitel 40 kVt, FNV200 kondensator, nasos, shit" style={{ minHeight: 96, padding: 12, borderRadius: 10, border: "1px solid rgba(255,255,255,.09)", font: "inherit", fontSize: 14 }}/></label>
+          <label className="sx-field">Tarkibi <small>· majburiy</small><textarea value={composition} onChange={event => { setComposition(event.target.value); setResult(null); }} rows={4} maxLength={1000} required placeholder="Masalan: 2 × Bitzer 4FES-5Y, plastinkali isparitel 40 kVt, FNV200 kondensator, nasos, shit" style={{ minHeight: 96, padding: 12, borderRadius: 10, border: "1px solid var(--bd)", font: "inherit", fontSize: 14 }}/></label>
           <label className="sx-field">Narx, $ <small>· ixtiyoriy (prays narxi)</small><input value={manualPrice} onChange={event => { setManualPrice(event.target.value.replace(/[^\d.,\s]/g, "")); setResult(null); }} inputMode="decimal" placeholder="kelishiladi"/></label>
         </div>}
-        {parts.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 12, borderTop: "1px solid rgba(255,255,255,.09)", paddingTop: 16 }}>
+        {parts.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 12, borderTop: "1px solid var(--bd)", paddingTop: 16 }}>
           {parts.map(part => {
             const changed = part.value !== part.standard, delta = changed && part.table[part.value] !== undefined && part.table[part.standard] !== undefined ? part.table[part.value] - part.table[part.standard] : 0;
             return <div key={part.key} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12 }}>
@@ -305,10 +305,10 @@ function TelegramPreview({ order }: { order: PreviewOrder }) {
   const [head, ...lines] = personalMessage(message, null).replace("#0000", "#…").split("\n");
   const buttons = personalKeyboard("preview", "NEW").inline_keyboard.flat();
   return <div className="sx-tg">
-    <span className="sx-section-label" style={{ color: "#f4f5fb" }}>Telegram · seh mas’uli</span>
-    <div className="sx-tg-msg"><b style={{ color: "#b3a4ff" }}>BK bot · shaxsiy xabar</b><b>{head}</b>{lines.map((line, index) => <span key={index}>{line}</span>)}
+    <span className="sx-section-label" style={{ color: "var(--tx)" }}>Telegram · seh mas’uli</span>
+    <div className="sx-tg-msg"><b style={{ color: "var(--limeTx)" }}>BK bot · shaxsiy xabar</b><b>{head}</b>{lines.map((line, index) => <span key={index}>{line}</span>)}
       <div className="sx-tg-buttons">{buttons.map(button => <span key={button.callback_data} style={{ background: "rgba(52,211,153,.12)", color: "#34d399" }}>{button.text}</span>)}</div>
     </div>
-    <span className="sx-muted" style={{ color: "#f4f5fb" }}>Seh mas’uli botda qabul qiladi → navbat → terishni boshlaydi → “Chiqib ketdi”. Guruhga faqat yakuniy “✅ Sehdan chiqdi” boradi. Narx ko‘rinmaydi.</span>
+    <span className="sx-muted" style={{ color: "var(--tx)" }}>Seh mas’uli botda qabul qiladi → navbat → terishni boshlaydi → “Chiqib ketdi”. Guruhga faqat yakuniy “✅ Sehdan chiqdi” boradi. Narx ko‘rinmaydi.</span>
   </div>;
 }

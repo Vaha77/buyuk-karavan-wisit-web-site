@@ -7,6 +7,7 @@ import { CreateUserForm, UsersBoard, type ManagedUser, type SalesPersonOption } 
 import { StrayAgents } from "./stray-agents";
 import { RestoreUserButton } from "./remove-user";
 import { ForceLogoutAllButton } from "./force-logout";
+import { PageMotion } from "@/components/page-motion";
 
 /** Users (SUPER_ADMIN). `?view=archive` lists archived users with "Qayta tiklash". Passwords never travel with the page. */
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
@@ -25,7 +26,8 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     <Link className={`bk-chip${archive ? " is-active" : ""}`} href="/admin/users?view=archive">Arxiv <small>{archivedCount}</small></Link>
   </nav>;
   if (archive) return <div className="admin-products-page"><div className="admin-page-heading"><div><h1>Arxivlangan foydalanuvchilar</h1><p>Bog‘langan ma’lumoti borligi uchun o‘chirilmagan · kira olmaydi</p></div></div>{filters}
-    <section className="admin-panel admin-management-panel admin-audit-panel"><div className="admin-user-list">{users.length ? users.map(user => <div key={user.id} className="admin-user-row" style={{ alignItems: "center" }}><div><strong>{user.name}</strong><small>{user.phone} · {roleLabel(user.role)}</small></div><RestoreUserButton userId={user.id}/></div>) : <p style={{ margin: 0, color: "#8b90a6" }}>Arxiv bo‘sh.</p>}</div></section>
+    <section className="admin-panel admin-management-panel admin-audit-panel"><div className="admin-user-list">{users.length ? users.map(user => <div key={user.id} className="admin-user-row" style={{ alignItems: "center" }}><div><strong>{user.name}</strong><small>{user.phone} · {roleLabel(user.role)}</small></div><RestoreUserButton userId={user.id}/></div>) : <p style={{ margin: 0, color: "var(--mut)" }}>Arxiv bo‘sh.</p>}</div></section>
+    <PageMotion/>
   </div>;
   const pending = users.filter(x => x.approvalStatus === "PENDING"), managed = users.filter(x => x.approvalStatus !== "PENDING");
   // Waiting seller records on Telegram accounts that belong to a non-seller profile (shown, deleted only by hand).
@@ -36,5 +38,6 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     <ForceLogoutAllButton/>
     <StrayAgents agents={strayAgents}/>
     <UsersBoard pending={pending} managed={managed} people={people} viewEnabled={isVaultEnabled()}><section className="admin-form-card"><div className="admin-form-card-heading"><h2>Yangi foydalanuvchi</h2></div><CreateUserForm people={people}/></section></UsersBoard>
+    <PageMotion/>
   </div>;
 }

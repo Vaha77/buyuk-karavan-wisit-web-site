@@ -149,7 +149,7 @@ export function StoreRequest({ parts, rows }: { parts: Array<{ id: string; label
       {duplicate && <button type="button" className="sx-btn" disabled={pending} onClick={() => send(true)}>Baribir yuborish</button>}
     </form>
     <section className="sx-panel-section" aria-labelledby="omb-mine">
-      <div className="sx-panel-title"><span style={{ background: "#22d3ee" }}/><h2 id="omb-mine">Mening so‘rovlarim</h2><b>{mine.length}</b></div>
+      <div className="sx-panel-title"><span style={{ background: "var(--dim)" }}/><h2 id="omb-mine">Mening so‘rovlarim</h2><b>{mine.length}</b></div>
       {mine.length ? mine.map(row => <article key={row.id} className="sx-card" style={{ padding: "11px 12px", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b className="num-g" style={{ fontSize: 18 }}>{row.number}</b><span className={`sx-pill is-sm is-${STATUS_TONE[row.status]}`} style={{ marginLeft: "auto" }}>{STATUS_LABEL[row.status]}</span></div>
         <div style={{ fontWeight: 600 }}>{row.product}</div>

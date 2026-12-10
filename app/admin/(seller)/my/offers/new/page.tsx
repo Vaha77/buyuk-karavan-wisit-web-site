@@ -3,6 +3,7 @@ import { requireSeller } from "@/lib/auth/require-admin";
 import { myCustomers } from "@/lib/customers/seller-queries";
 import { getOffer, offerProducts } from "@/lib/offers/service";
 import { OfferForm } from "@/components/admin/bklead/offer-form";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Tijorat taklifi | BUYUK KARAVAN" };
 
@@ -15,5 +16,6 @@ export default async function NewOfferPage({ searchParams }: { searchParams: Pro
   return <div className="bk">
     <div className="bk-head"><div><h1>Tijorat taklifi</h1><p className="bk-muted">Mijoz narxi = Prays narxi + ustama · PDF’da faqat mijoz narxi chiqadi</p></div></div>
     <OfferForm products={products} customers={customers.filter(customer => customer.isActive).map(customer => ({ id: customer.id, name: customer.name, phone: customer.phoneNormalized ?? customer.phone }))} initial={initial}/>
+    <PageMotion/>
   </div>;
 }

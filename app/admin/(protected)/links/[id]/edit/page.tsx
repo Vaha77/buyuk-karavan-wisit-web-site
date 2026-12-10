@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { getLinkFormOptions } from "@/lib/referrals/form-options";
 import { LinkForm } from "@/components/admin/bklead/link-form";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Linkni tahrirlash — Admin | BUYUK KARAVAN" };
 
@@ -14,5 +15,5 @@ export default async function EditLinkPage({ params }: { params: Promise<{ id: s
   const [link, options] = await Promise.all([getDb().referralLink.findUnique({ where: { id } }), getLinkFormOptions()]);
   if (!link) notFound();
   const initial = { id: link.id, name: link.name, source: link.source, slug: link.slug, targetPath: link.targetPath, cost: link.cost?.toString() ?? "", costCurrency: link.costCurrency ?? "USD", ownerAgentId: link.ownerAgentId ?? "" };
-  return <div className="bk"><Link className="bk-back" href={`/admin/links/${id}`}>← {link.name}</Link><LinkForm {...options} initial={initial}/></div>;
+  return <div className="bk"><Link className="bk-back" href={`/admin/links/${id}`}>← {link.name}</Link><LinkForm {...options} initial={initial}/><PageMotion/></div>;
 }

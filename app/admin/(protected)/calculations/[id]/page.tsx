@@ -10,6 +10,7 @@ import {
 import "@/components/admin/calculation-planner.css";
 import "@/components/admin/calculation-proposal.css";
 import type { Metadata } from "next";
+import { PageMotion } from "@/components/page-motion";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const row = await getCalculation(id);
@@ -39,6 +40,7 @@ export default async function CalculationPage({
       exchangeRate={null}
       exchangeRateDate={null}
     />
+    <PageMotion/>
     </>
   );
 }

@@ -8,7 +8,7 @@ const HOUR = 3_600_000, DAY = 24 * HOUR, TZ = 5 * HOUR;
 const local = (date: Date) => new Date(date.getTime() + TZ);
 const dayStart = (date: Date) => new Date(Math.floor((date.getTime() + TZ) / DAY) * DAY - TZ);
 const monthStart = (year: number, month: number) => new Date(Date.UTC(year, month, 1) - TZ);
-export const SOURCE_GROUPS: Array<[SourceGroup, string, string]> = [["instagram", "Instagram", "#f472b6"], ["site", "Sayt · Madina", "#8b5cf6"], ["other", "Boshqa", "#fbbf24"]];
+export const SOURCE_GROUPS: Array<[SourceGroup, string, string]> = [["instagram", "Instagram", "#8B8B93"], ["site", "Sayt · Madina", "#D7F34A"], ["other", "Boshqa", "#5E5E66"]];
 export const sourceGroup = (source: string): SourceGroup => source.startsWith("INSTAGRAM") ? "instagram" : source === "OTHER" ? "other" : "site";
 export const WEEKDAYS = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"];
 export const HEAT_FROM = 8, HEAT_TO = 22;
@@ -60,10 +60,10 @@ export function buildLeadStats(rows: LeadStatRow[], period: LeadPeriod) {
   const todayHours = Array.from({ length: HEAT_TO - HEAT_FROM }, (_, h) => sum(rows, r => todayTest(r) && local(r.at).getUTCHours() === HEAT_FROM + h));
   const todayCount = sum(rows, todayTest), yesterdayCount = sum(rows, r => r.at >= yesterday && r.at < period.today);
   const kpis = [
-    { key: "total", name: "Davrdagi so‘rovlar", color: "#22d3ee", value: total, spark: spark(() => true), change: change(total, sum(prev), "o‘tgan davrga") },
-    { key: "today", name: "Bugungi", color: "#8b5cf6", value: todayCount, spark: todayHours, change: change(todayCount, yesterdayCount, "kechagiga") },
-    { key: "contacted", name: "Bog‘lanildi", color: "#fbbf24", value: sum(cur, CONTACTED), spark: spark(CONTACTED), change: change(sum(cur, CONTACTED), sum(prev, CONTACTED), "o‘tgan davrga") },
-    { key: "won", name: "Muvaffaqiyatli", color: "#34d399", value: sum(cur, WON), spark: spark(WON), change: change(sum(cur, WON), sum(prev, WON), "o‘tgan davrga") },
+    { key: "total", name: "Davrdagi so‘rovlar", color: "#D7F34A", value: total, spark: spark(() => true), change: change(total, sum(prev), "o‘tgan davrga") },
+    { key: "today", name: "Bugungi", color: "#8B8B93", value: todayCount, spark: todayHours, change: change(todayCount, yesterdayCount, "kechagiga") },
+    { key: "contacted", name: "Bog‘lanildi", color: "#5E5E66", value: sum(cur, CONTACTED), spark: spark(CONTACTED), change: change(sum(cur, CONTACTED), sum(prev, CONTACTED), "o‘tgan davrga") },
+    { key: "won", name: "Muvaffaqiyatli", color: "#D7F34A", value: sum(cur, WON), spark: spark(WON), change: change(sum(cur, WON), sum(prev, WON), "o‘tgan davrga") },
   ];
   // Area: per bucket, per source group, plus the answered (≠ Yangi) line.
   const starts = period.buckets.map(b => b.from.getTime()), at = (r: LeadStatRow) => { let i = starts.length - 1; while (i > 0 && starts[i] > r.at.getTime()) i--; return i; };

@@ -8,6 +8,7 @@ import { getLinkSummary } from "@/lib/referrals/queries";
 import { SITE_URL } from "@/lib/site-url";
 import { LinksTable } from "@/components/admin/bklead/links-table";
 import { RangeSelect } from "@/components/admin/bklead/bits";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Referal linklar — Admin | BUYUK KARAVAN" };
 
@@ -25,10 +26,10 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
       <div className="bk-actions"><RangeSelect value={period.key} from={dayKey(period.from)} to={dayKey(new Date(period.to.getTime() - 86_400_000))}/>{canEdit && <Link className="bk-btn is-primary" href="/admin/links/new"><Plus size={16}/>Yangi link</Link>}</div>
     </div>
     <div className="bk-grid-4">
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Faol linklar</div><strong>{formatInt(active)}</strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Kliklar · {period.label.toLocaleLowerCase("uz-UZ")}</div><strong>{formatInt(totals.clicks)}</strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Zayavkalar</div><strong>{formatInt(totals.leads)}<small>· {formatPercent(percentOf(totals.leads, totals.clicks))}</small></strong></div>
-      <div className="bk-card bk-kpi"><div className="bk-kpi-top">Xarajat → bitta lid narxi</div><strong>{formatUsd(totals.costUsd)}<small>· {totals.paidLeads ? formatUsd(totals.costUsd / totals.paidLeads, 1) : "—"}</small></strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Faol linklar</div><strong>{formatInt(active)}</strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Kliklar · {period.label.toLocaleLowerCase("uz-UZ")}</div><strong>{formatInt(totals.clicks)}</strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Zayavkalar</div><strong>{formatInt(totals.leads)}<small>· {formatPercent(percentOf(totals.leads, totals.clicks))}</small></strong></div>
+      <div data-card className="bk-card bk-kpi"><div className="bk-kpi-top">Xarajat → bitta lid narxi</div><strong>{formatUsd(totals.costUsd)}<small>· {totals.paidLeads ? formatUsd(totals.costUsd / totals.paidLeads, 1) : "—"}</small></strong></div>
     </div>
     <LinksTable rows={rows} siteHost={SITE_URL.replace(/^https?:\/\//, "")} canEdit={canEdit}/>
     {rows.length > 0 && <div className="bk-grid-3">
@@ -36,5 +37,6 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
       <div className="bk-insight is-soft"><span>E’tibor kerak</span><strong>{attention ? `${attention.name} — ${formatInt(attention.clicks)} klik, ${formatPercent(attention.conversion)} konversiya${attention.costPerLead ? `, lid ${formatUsd(attention.costPerLead, 1)}` : ""}` : "Hozircha yo‘q (50+ klikli linklar tekshiriladi)"}</strong></div>
       <div className="bk-insight"><span>Ta’riflar</span><span className="bk-muted">Har bir tashrifchi faqat eng oxirgi harakati bo‘yicha bir marta sanaladi: ketdi + qiziqdi + bog‘lanish + zayavka = klik.</span></div>
     </div>}
+    <PageMotion/>
   </div>;
 }

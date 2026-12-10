@@ -14,7 +14,7 @@ export default async function NewPasswordPage() {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
   if (!session.user.mustPasswordChange) redirect(homeFor(session.user.role));
-  return <main className="admin-login"><div className="admin-login-card glass glass-blur">
+  return <main className="admin-login"><div className="admin-login-card">
     <div className="admin-login-brand"><BrandEmblem/><strong>Buyuk Karavan</strong></div>
     <div className="admin-login-intro"><span>VAQTINCHALIK PAROL</span><h1>Yangi parol o‘rnating</h1><p>{session.user.name}, davom etish uchun o‘zingizning yangi parolingizni o‘rnating.</p></div>
     <NewPasswordForm/>

@@ -17,13 +17,13 @@ const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen",
 const dueLabel = (date: string) => { const [, month, day] = date.split("-"); return `${day}-${MONTHS[Number(month) - 1]}`; };
 // Stage colours of the receipt's top stripe and its button (design seh-panel.dc.html).
 const STAGE: Record<"NEW" | "ACCEPTED" | "STARTED", { action: OrderAction; top: string; button: string }> = {
-  NEW: { action: "accept", top: "#22d3ee", button: "var(--g)" },
-  ACCEPTED: { action: "start", top: "#7c5cff", button: "var(--g)" },
-  STARTED: { action: "issue", top: "#ecc96b", button: "linear-gradient(100deg,#34d399,#22d3ee)" },
+  NEW: { action: "accept", top: "var(--dim)", button: "var(--g)" },
+  ACCEPTED: { action: "start", top: "var(--lime)", button: "var(--g)" },
+  STARTED: { action: "issue", top: "#ecc96b", button: "var(--g)" },
 };
 const SECTIONS = [
-  { status: "NEW" as const, title: "Yangi zakazlar", dot: "#22d3ee", hint: "Ko‘rib chiqib qabul qiling", empty: "Yangi zakaz yo‘q" },
-  { status: "ACCEPTED" as const, title: "Navbatda", dot: "#7c5cff", hint: "Qabul qilingan · navbat bilan terasiz", empty: "Navbat bo‘sh" },
+  { status: "NEW" as const, title: "Yangi zakazlar", dot: "var(--dim)", hint: "Ko‘rib chiqib qabul qiling", empty: "Yangi zakaz yo‘q" },
+  { status: "ACCEPTED" as const, title: "Navbatda", dot: "var(--lime)", hint: "Qabul qilingan · navbat bilan terasiz", empty: "Navbat bo‘sh" },
   { status: "STARTED" as const, title: "Terilmoqda", dot: "#ecc96b", hint: "Tayyor bo‘lgach “Chiqib ketdi”", empty: "Hozir hech narsa terilmayapti" },
 ];
 
@@ -99,7 +99,7 @@ export function WorkshopBoard({ telegramLinked, userName, rows, started, limit, 
               {row.note && <div className="sx-receipt-note">Izoh: {row.note}</div>}
               <hr className="sx-dash"/>
               <dl className="sx-receipt-meta">
-                <dt>Kimga</dt><dd style={{ color: row.purpose === "SHOP" ? "#8b90a6" : "#7c5cff" }}>{row.purpose === "SHOP" ? "Vitrina" : `Mijoz: ${row.customerName ?? "—"}`}</dd>
+                <dt>Kimga</dt><dd style={{ color: row.purpose === "SHOP" ? "var(--mut)" : "var(--limeTx)" }}>{row.purpose === "SHOP" ? "Vitrina" : `Mijoz: ${row.customerName ?? "—"}`}</dd>
                 <dt>Sotuvchi</dt><dd>{row.sellerName}{row.sellerConfirm && <><br/><ConfirmBadge row={row}/></>}</dd>
                 <dt>Muddat</dt><dd style={{ color: late ? "#fb7185" : undefined }}>{row.dueDate ? dueLabel(row.dueDate) : "—"}</dd>
                 <dt>Keldi</dt><dd style={{ fontWeight: 400 }}>{row.sellerAt}</dd>

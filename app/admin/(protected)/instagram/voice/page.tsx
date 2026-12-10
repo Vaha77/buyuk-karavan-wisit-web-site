@@ -8,6 +8,7 @@ import { FIRST_ACCOUNT_ID } from "@/lib/instagram/service";
 import { MIGRATION_NEEDED, creditsPerChar, estimateCredits, isCreditProvider, isMissingTable } from "@/lib/tts/rules";
 import { listHistory, providersInfo, usageSummary } from "@/lib/tts/service";
 import { storageReady } from "@/lib/tts/storage";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Ovoz studiyasi — Admin | BUYUK KARAVAN" };
 // "Ovoz yasash" runs as a server action of this page: a long script is several provider requests in a row.
@@ -34,5 +35,6 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       history={data[0].map(row => ({ id: row.id, text: row.text.slice(0, 160), chars: row.chars, lang: row.lang, provider: row.provider, voice: row.voiceName ?? row.voice, source: row.source, createdAt: row.createdAt.toISOString(), durationMs: row.durationMs, format: row.format, costUsd: row.costUsd, credits: row.credits ?? (isCreditProvider(row.provider) ? estimateCredits(row.chars, creditsPerChar(process.env)) : null), creditsExact: row.creditsExact && row.credits !== null, audioUrl: row.audioUrl }))}
       usage={data[1]} apiReady={!!process.env.TTS_API_TOKEN?.trim()} storageReady={storageReady()}
     /> : <p className="ig-warn" role="alert">⚠️ {MIGRATION_NEEDED}</p>}
+    <PageMotion/>
   </div>;
 }

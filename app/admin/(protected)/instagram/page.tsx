@@ -10,6 +10,7 @@ import { DIRECT_FILTERS, getDirectBoard } from "@/lib/instagram/direct-queries";
 import { PERIODS, type Period } from "@/lib/instagram/insights-rules";
 import { getAccountOptions, getInstagramBoard } from "@/lib/instagram/queries";
 import { getStatsBoard } from "@/lib/instagram/stats-queries";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Instagram — Admin | BUYUK KARAVAN" };
 // "Hozir yangilash" (statistics) runs as a server action of this page and may take up to a few minutes.
@@ -35,5 +36,6 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
     {tab === "direct" ? <DirectBoard board={await getDirectBoard(status, accountId)} status={status}/>
       : tab === "stats" ? <Suspense key={`${accountId}:${period}`} fallback={<StatsSkeleton/>}><Stats period={period} accountId={accountId}/></Suspense>
       : <InstagramBoard key={accountId} board={await getInstagramBoard(accountId)} canConnect={user.role === "SUPER_ADMIN"}/>}
+    <PageMotion/>
   </div>;
 }

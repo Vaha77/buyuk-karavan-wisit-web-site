@@ -1,10 +1,10 @@
 import { MONTHS_LONG } from "./format";
 
 // ---- Map colours -----------------------------------------------------------------------------
-// Violet scale vs gold plus lightness on the dark map; never red/green only.
+// Lime scale (by opacity) vs amber; never red/green only.
 export type Tone = "top" | "b1" | "b2" | "b3" | "low" | "none";
-export const TONE_FILL: Record<Tone, string> = { top: "#7c5cff", b1: "#6247d6", b2: "rgba(124,92,255,.45)", b3: "rgba(124,92,255,.24)", low: "#ecc96b", none: "var(--map-none, rgba(255,255,255,.06))" };
-export const TONE_TEXT: Record<Tone, string> = { top: "#FFFFFF", b1: "#FFFFFF", b2: "#f4f5fb", b3: "#f4f5fb", low: "#1a1405", none: "var(--map-none-text, #8b90a6)" };
+export const TONE_FILL: Record<Tone, string> = { top: "var(--lime)", b1: "rgba(215,243,74,.72)", b2: "rgba(215,243,74,.45)", b3: "rgba(215,243,74,.24)", low: "var(--warn)", none: "var(--map-none, var(--s2))" };
+export const TONE_TEXT: Record<Tone, string> = { top: "var(--ink)", b1: "var(--ink)", b2: "var(--tx)", b3: "var(--tx)", low: "#1a1405", none: "var(--map-none-text, var(--mut))" };
 
 type Counted = { code: string; count: number };
 const ranked = (items: Counted[]) => items.filter(item => item.count > 0).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));

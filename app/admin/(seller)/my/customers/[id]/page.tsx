@@ -8,6 +8,7 @@ import { myCustomer, myCustomerHistory, toRow } from "@/lib/customers/seller-que
 import { CONTACT_RESULTS, PURCHASE_STATUS } from "@/lib/customers/seller-rules";
 import { formatDayMonth, formatDecimal, formatUsd } from "@/lib/dashboard/format";
 import { ContactButton, DaysBadge, EditCustomerButton, PurchaseForm } from "@/components/admin/bklead/seller";
+import { PageMotion } from "@/components/page-motion";
 
 export const metadata: Metadata = { title: "Mijoz | BUYUK KARAVAN" };
 
@@ -37,5 +38,6 @@ export default async function MyCustomerPage({ params }: { params: Promise<{ id:
         {history.purchases.length > 0 && <div className="bk-list">{history.purchases.map(purchase => <div key={purchase.id}><div className="bk-grow"><b>{formatUsd(Number(purchase.amountUsd))} <small>({formatDecimal(Number(purchase.amount), 2)} {purchase.currency === "UZS" ? "so‘m" : "$"})</small></b><span>{purchase.date.toISOString().slice(0, 10)}{purchase.rejectReason ? ` · sabab: ${purchase.rejectReason}` : ""}</span></div><span className={`bk-badge${purchase.status === "APPROVED" ? "" : purchase.status === "REJECTED" ? " is-orange" : " is-soft"}`}>{PURCHASE_STATUS[purchase.status]}</span></div>)}</div>}
       </section>
     </div>
+    <PageMotion/>
   </div>;
 }
