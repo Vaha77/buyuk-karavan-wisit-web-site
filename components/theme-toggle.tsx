@@ -10,7 +10,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   };
   return <button type="button" className={`theme-toggle ${className}`} onClick={toggle} aria-label="Tungi / Kunduzgi rejimni almashtirish">
     <span className="theme-knob" aria-hidden/>
-    <span>🌙 Tungi</span>
-    <span>☀️ Kunduzgi</span>
+    <span data-e="🌙">🌙 Tungi</span>
+    <span data-e="☀️">☀️ Kunduzgi</span>
   </button>;
 }

@@ -1,3 +1,6 @@
-export function PublicLoadingShell({ detail = false }: { detail?: boolean }) {
-  return <div className="route-loading" role="status" aria-label="Sahifa yuklanmoqda"><div className="route-loading-nav"><i/><span/><span/></div><main className="route-loading-main"><div className="route-loading-title"><i/><i/></div>{detail ? <div className="route-loading-detail"><div/><section><i/><i/><i/><i/></section></div> : <><div className="route-loading-search"/><div className="route-loading-grid">{Array.from({ length: 8 }, (_, index) => <div key={index}><i/><span/><span/></div>)}</div></>}</main><span className="sr-only">Yuklanmoqda…</span></div>;
+import { PageLoader } from "@/components/page-loader";
+
+/** Public route loading: the shared BK PageLoader (no skeleton blocks). */
+export function PublicLoadingShell() {
+  return <PageLoader full/>;
 }
