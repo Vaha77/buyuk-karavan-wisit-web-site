@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, ChartColumn, ChevronLeft, ChevronRight, Download, History, Lock } from "lucide-react";
-import { Chip, ChipGroup, GhostButton, GlassCard, Pill } from "@/components/ui/aurora";
+import { Chip, ChipGroup, formatCount, GhostButton, GlassCard, Pill, StatCounter } from "@/components/ui/aurora";
 import { KassaEntryForm } from "@/components/admin/kassa/entry-form";
 import { DeleteEntryButton, KassaUndoToast } from "@/components/admin/kassa/delete-entry";
 import { KassaBotDrafts } from "@/components/admin/kassa/bot-drafts";
@@ -14,6 +14,7 @@ import { dayKey, resolvePeriod } from "@/lib/dashboard/period";
 import { getDeletedEntries, getKassaCategories, getPendingDrafts, getKassaEntries, getKassaLedger, getKassaSettings, getNoteHistory } from "@/lib/kassa/queries";
 import { addDays, CURRENCIES, money, PAYMENTS, totals, type Currency } from "@/lib/kassa/rules";
 import { restoreEntryAction, saveOpeningAction, updateCategoryAction } from "./actions";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Kassa — Admin | BUYUK KARAVAN" };
@@ -21,6 +22,11 @@ type Search = { range?: string; from?: string; to?: string; type?: string; cat?:
 
 const PERIODS = [{ key: "today", label: "Bugun" }, { key: "7d", label: "Hafta" }, { key: "month", label: "Oy" }] as const;
 const CURRENCY_NAMES: Record<Currency, string> = { USD: "Dollar", UZS: "So‘m" };
+/** money() text that PageMotion counts up; whole amounts only (the count drops decimals), so the final text is money()'s. */
+const Total = ({ value, currency, className }: { value: number; currency: Currency; className?: string }) => {
+  const text = money(value, currency), digits = formatCount(Math.abs(value)), [pre, suf] = text.split(digits);
+  return Number.isInteger(value) && suf !== undefined ? <StatCounter value={Math.abs(value)} prefix={pre} suffix={suf} className={className}/> : <b className={className}>{text}</b>;
+};
 const local = (date: Date) => new Date(date.getTime() + 5 * 3_600_000).toISOString();
 
 export default async function KassaPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -86,12 +92,12 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
 
     <div className="kassa-grid">
       <div className="kassa-main">
-    <GlassCard blur className="kassa-balances">
+    <GlassCard blur className="kassa-balances" data-card>
       {CURRENCIES.map(currency => {
         const sum = totals(days, currency);
         return <div key={currency} className="kassa-bal">
           <span>{CURRENCY_NAMES[currency]} · {single ? "kun" : "davr"} oxiri</span>
-          <b className={sum.end < 0 ? "is-neg" : undefined}>{money(sum.end, currency)}</b>
+          <Total value={sum.end} currency={currency} className={sum.end < 0 ? "is-neg" : undefined}/>
           <dl>
             <div><dt>{single ? "Kun" : "Davr"} boshi</dt><dd className={sum.start < 0 ? "is-neg" : undefined}>{money(sum.start, currency)}</dd></div>
             <div><dt>Kirim</dt><dd className="amt-in">{money(sum.in, currency, true)}</dd></div>
@@ -167,5 +173,6 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       </div>}
     </details>
     <KassaUndoToast/>
+    <PageMotion/>
   </div>;
 }

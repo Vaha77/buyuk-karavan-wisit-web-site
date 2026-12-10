@@ -6,13 +6,14 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { dayKey, resolvePeriod } from "@/lib/dashboard/period";
 import { getKassaCategories, getKassaLedger } from "@/lib/kassa/queries";
 import { CURRENCIES, money, totals, type Currency } from "@/lib/kassa/rules";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Kassa hisoboti — Admin | BUYUK KARAVAN" };
 type Search = { range?: string; from?: string; to?: string; cur?: string };
 
 const PERIODS = [{ key: "today", label: "Bugun" }, { key: "7d", label: "Hafta" }, { key: "month", label: "Oy" }, { key: "90d", label: "90 kun" }, { key: "year", label: "Yil" }] as const;
-const COLORS = ["#7c5cff", "#22d3ee", "#f59e0b", "#fb7185", "#34d399"];
+const COLORS = ["var(--lime)", "var(--mut)", "var(--dim)", "var(--bd2)", "var(--s3)"];
 const R = 44, L = 2 * Math.PI * R;
 
 export default async function KassaReportPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -46,7 +47,7 @@ export default async function KassaReportPage({ searchParams }: { searchParams: 
       </div>
     </header>
 
-    <GlassCard blur className="kassa-balances">
+    <GlassCard blur className="kassa-balances" data-card>
       {CURRENCIES.map(item => {
         const sum = totals(days, item), diff = sum.in - sum.out;
         return <div key={item} className="kassa-bal">
@@ -63,8 +64,8 @@ export default async function KassaReportPage({ searchParams }: { searchParams: 
       <GlassCard className="kassa-donut">
         <h2>Chiqim — nimaga ketdi</h2>
         {outTotal === 0 ? <p className="kassa-empty">Chiqim yo‘q.</p> : <div>
-          <svg viewBox="0 0 120 120" role="img" aria-label="Chiqim kategoriyalar bo‘yicha"><circle cx="60" cy="60" r={R} stroke="rgba(255,255,255,.07)"/>
-            {slices.map((slice, index) => <circle key={slice.name} cx="60" cy="60" r={R} stroke={COLORS[index]} strokeDasharray={`${Math.max(0, (L * slice.sum) / outTotal - 2)} ${L}`} strokeDashoffset={-L * starts[index]}/>)}
+          <svg viewBox="0 0 120 120" role="img" aria-label="Chiqim kategoriyalar bo‘yicha"><circle cx="60" cy="60" r={R} style={{ stroke: "var(--s2)" }}/>
+            {slices.map((slice, index) => <circle key={slice.name} cx="60" cy="60" r={R} style={{ stroke: COLORS[index] }} strokeDasharray={`${Math.max(0, (L * slice.sum) / outTotal - 2)} ${L}`} strokeDashoffset={-L * starts[index]}/>)}
           </svg>
           <ul>{slices.map((slice, index) => <li key={slice.name}><i style={{ background: COLORS[index] }}/>{slice.name}<b>{Math.round((slice.sum / outTotal) * 100)}%</b><small>{money(slice.sum, currency)}</small></li>)}</ul>
         </div>}
@@ -79,5 +80,6 @@ export default async function KassaReportPage({ searchParams }: { searchParams: 
         <p className="kassa-legend"><span><i className="col-in"/> kirim</span><span><i className="col-out"/> chiqim</span></p>
       </GlassCard>
     </div>
+    <PageMotion/>
   </div>;
 }

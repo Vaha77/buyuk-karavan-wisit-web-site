@@ -13,14 +13,14 @@ export function pageEnter(root: ParentNode, heads = "h1, [data-anim=head]", card
   if (cardList.length) gsap.fromTo(cardList, { y: 28, opacity: 0, scale: .97 }, { y: 0, opacity: 1, scale: 1, duration: .6, stagger: .06, delay: .12, ease: OUT, clearProps: "transform,opacity" });
 }
 
-/** [data-count="123"]: counts from 0 to the value, written with spaces between thousands. */
+/** [data-count="123"] (StatCounter): counts from 0, keeping data-pre/data-suf; numbers inside .rv are left to Reveal. */
 export function countUp(root: ParentNode) {
   if (reducedMotion()) return;
-  root.querySelectorAll<HTMLElement>("[data-count]").forEach(element => {
-    const target = Number(element.dataset.count);
+  root.querySelectorAll<HTMLElement>("[data-count]:not(.rv [data-count]):not(.rv[data-count])").forEach(element => {
+    const target = Number(element.dataset.count), { pre = "", suf = "" } = element.dataset;
     if (!Number.isFinite(target)) return;
     const value = { n: 0 };
-    gsap.to(value, { n: target, duration: 1.2, ease: OUT, onUpdate: () => { element.textContent = Math.round(value.n).toLocaleString("ru-RU"); } });
+    gsap.to(value, { n: target, duration: 1.2, ease: OUT, onUpdate: () => { element.textContent = pre + Math.round(value.n).toLocaleString("en-US").replace(/,/g, " ") + suf; } });
   });
 }
 

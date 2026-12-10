@@ -10,6 +10,7 @@ import { employeeRange, staffStats } from "@/lib/dokon/stats";
 import { getDebtEntries, getEmployees } from "@/lib/employees/queries";
 import { debtTone, shopDebts } from "@/lib/employees/rules";
 import { money } from "@/lib/kassa/rules";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Hodimlar — Admin | BUYUK KARAVAN" };
@@ -33,10 +34,10 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       </div>
     </header>
     <div className="dokon-cards">
-      <div className="glass kassa-bal"><span>Umumiy qarz</span><Count value={total} currency="USD" className={debtTone(total)}/><small>{holders} hodimda</small></div>
-      <div className="glass kassa-bal dokon-desk"><span>Jami olgan</span><Count value={sums.taken} currency="USD" className="is-debt"/><small>{sums.takenCount} marta · + {money(sums.opening, "USD")} boshlang‘ich</small></div>
-      <div className="glass kassa-bal dokon-desk"><span>Jami bergan</span><Count value={sums.given} currency="USD" className="is-over"/><small>{sums.givenCount} marta</small></div>
-      <div className="glass kassa-bal"><span>Bugun to‘landi</span><Count value={today.sum} currency="USD" className="is-over"/><small>{today.people} hodim · {today.count} ta</small></div>
+      <div data-card className="glass kassa-bal"><span>Umumiy qarz</span><Count value={total} currency="USD" className={debtTone(total)}/><small>{holders} hodimda</small></div>
+      <div data-card className="glass kassa-bal dokon-desk"><span>Jami olgan</span><Count value={sums.taken} currency="USD" className="is-debt"/><small>{sums.takenCount} marta · + {money(sums.opening, "USD")} boshlang‘ich</small></div>
+      <div data-card className="glass kassa-bal dokon-desk"><span>Jami bergan</span><Count value={sums.given} currency="USD" className="is-over"/><small>{sums.givenCount} marta</small></div>
+      <div data-card className="glass kassa-bal"><span>Bugun to‘landi</span><Count value={today.sum} currency="USD" className="is-over"/><small>{today.people} hodim · {today.count} ta</small></div>
     </div>
     {entries.length > 0 && <DebtChart key={p} title="Barcha hodimlar: olgan va bergan" chart={chart} debt={total} label={PERIOD_NAMES[p]} taken={sums.taken} given={sums.given}/>}
     <div className="dokon-two staff-two">
@@ -47,11 +48,12 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     <div className="staff-grid">
       {cards.map(item => <Reveal key={item.id} className="staff-card"><Link className="glass" href={`/admin/kassa/hodimlar/${item.id}`}>
         <div className="staff-head"><i className="dokon-av">{item.name.charAt(0).toUpperCase()}</i><div><b>{item.name}</b><small>{item.position ?? "—"}</small></div><strong className={debtTone(item.debt)}>{money(item.debt, "USD")}</strong></div>
-        <Sparkline values={item.trend} height={44} stroke={item.rising ? "#fb7185" : "#34d399"}/>
+        <Sparkline values={item.trend} height={44} stroke={item.rising ? "var(--red)" : "var(--limeTx)"}/>
         <em className="staff-prog"><u style={{ "--w": `${item.pct}%` } as React.CSSProperties}/></em>
         <small>{item.pct}% qaytargan</small>
       </Link></Reveal>)}
     </div>
     {search.new && <EmployeeSheet employee={null} closeHref="/admin/kassa/hodimlar"/>}
+    <PageMotion/>
   </div>;
 }

@@ -14,6 +14,7 @@ import { dayKey } from "@/lib/dashboard/period";
 import { debtChart, employeeRange, employeeStats } from "@/lib/dokon/stats";
 import { money } from "@/lib/kassa/rules";
 import { deleteDebtEntryAction, restoreDebtEntryAction } from "../actions";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Hodim — Admin | BUYUK KARAVAN" };
@@ -44,20 +45,20 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     {entries.length === 0 ? <p className="kassa-empty">Hali qarz yozilmagan</p> : <>
       <PeriodChips path={here} keys={[["oy", "Oy"], ["yil", "Yil"], ["hammasi", "Hammasi"]]} on={p} search={search}/>
       <div className="dokon-cards">
-        <div className="glass kassa-bal"><span>Jami olgan</span><Count value={stats.taken} currency="USD" className="is-debt"/><small>{stats.takenCount} marta · + {money(stats.opening, "USD")} boshlang‘ich</small></div>
-        <div className="glass kassa-bal"><span>Jami bergan</span><Count value={stats.given} currency="USD" className="is-over"/><small>{stats.givenCount} marta</small></div>
-        <div className="glass kassa-bal dokon-desk"><span>Hozirgi qarz</span><Count value={stats.debt} currency="USD" className={debtTone(stats.debt)}/><small>{money(stats.monthChange, "USD", true)} shu oy</small></div>
-        <div className="glass kassa-bal dokon-desk"><span>Oxirgi to‘lov</span>{stats.lastPayment ? <><b>{money(stats.lastPayment.amount, "USD")}</b><small>{dayKey(stats.lastPayment.occurredAt).split("-").reverse().join(".")}{stats.lastPayment.kassaEntryId && " · kassadan"}</small></> : <b>—</b>}</div>
+        <div data-card className="glass kassa-bal"><span>Jami olgan</span><Count value={stats.taken} currency="USD" className="is-debt"/><small>{stats.takenCount} marta · + {money(stats.opening, "USD")} boshlang‘ich</small></div>
+        <div data-card className="glass kassa-bal"><span>Jami bergan</span><Count value={stats.given} currency="USD" className="is-over"/><small>{stats.givenCount} marta</small></div>
+        <div data-card className="glass kassa-bal dokon-desk"><span>Hozirgi qarz</span><Count value={stats.debt} currency="USD" className={debtTone(stats.debt)}/><small>{money(stats.monthChange, "USD", true)} shu oy</small></div>
+        <div data-card className="glass kassa-bal dokon-desk"><span>Oxirgi to‘lov</span>{stats.lastPayment ? <><b>{money(stats.lastPayment.amount, "USD")}</b><small>{dayKey(stats.lastPayment.occurredAt).split("-").reverse().join(".")}{stats.lastPayment.kassaEntryId && " · kassadan"}</small></> : <b>—</b>}</div>
       </div>
       <DebtChart key={p} title="Oylar bo‘yicha: olgan va bergan" chart={debtChart(entries, range)} debt={stats.debt} label={{ oy: "Oy", yil: "Yil", hammasi: "Hammasi", davr: "Davr" }[p] ?? "Hammasi"} taken={stats.taken} given={stats.given}/>
       <div className="dokon-two">
-        <section className="glass dokon-box"><h2>Qarzni qaytarishi</h2><Reveal className="dokon-ring"><div><svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="62" pathLength={100} stroke="rgba(255,255,255,.07)"/><circle className="dokon-seg" cx="75" cy="75" r="62" pathLength={100} stroke="#34d399" style={{ "--d": stats.pct } as React.CSSProperties}/></svg><Count value={stats.pct}/></div><ul><li>Bergan<b>{money(stats.given, "USD")}</b></li><li>Qolgan<b>{money(stats.left, "USD")}</b></li><li>O‘rtacha to‘lov<b>{money(stats.average, "USD")}</b></li></ul></Reveal></section>
+        <section className="glass dokon-box"><h2>Qarzni qaytarishi</h2><Reveal className="dokon-ring"><div><svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="62" pathLength={100} style={{ stroke: "var(--s2)" }}/><circle className="dokon-seg" cx="75" cy="75" r="62" pathLength={100} style={{ "--d": stats.pct, stroke: "var(--lime)" } as React.CSSProperties}/></svg><Count value={stats.pct}/></div><ul><li>Bergan<b>{money(stats.given, "USD")}</b></li><li>Qolgan<b>{money(stats.left, "USD")}</b></li><li>O‘rtacha to‘lov<b>{money(stats.average, "USD")}</b></li></ul></Reveal></section>
         <section className="glass dokon-box dokon-desk"><h2>Oxirgi harakatlar</h2>{stats.recent.length ? stats.recent.map(row => <div key={row.id} className="dokon-line"><span>{row.note}{row.kassaEntryId && " · 🧾 kassadan"}</span><b className={row.type === "PAYMENT" ? "amt-in" : "amt-out"}>{money(row.type === "PAYMENT" ? -row.amount : row.amount, "USD", true)}</b></div>) : <p className="kassa-empty">Bu davrda yozuv yo‘q.</p>}</section>
       </div>
     </>}
     <div className="hodim-cards">
-      <GlassCard blur className="kassa-bal"><span>Umumiy qarzi</span><b className={debtTone(employee.debt)}>{money(employee.debt, "USD")}</b></GlassCard>
-      <GlassCard blur className="kassa-bal"><span>Bugun to‘ladi</span><b className="amt-in">{money(paid.sum, "USD")}</b><small>{paid.count} ta to‘lov</small></GlassCard>
+      <GlassCard blur className="kassa-bal" data-card><span>Umumiy qarzi</span><b className={debtTone(employee.debt)}>{money(employee.debt, "USD")}</b></GlassCard>
+      <GlassCard blur className="kassa-bal" data-card><span>Bugun to‘ladi</span><b className="amt-in">{money(paid.sum, "USD")}</b><small>{paid.count} ta to‘lov</small></GlassCard>
     </div>
     <GlassCard className="kassa-list">
       {rows.length === 0 ? <p className="kassa-empty">Hali yozuv yo‘q.</p> : <div role="table" aria-label="Yozuvlar">
@@ -80,5 +81,6 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     {editing && <DebtSheet employeeId={id} type={editing.type} notes={notes} closeHref={here} entry={{ id: editing.id, amount: editing.amount, note: editing.note, occurredAt: editing.occurredAt.toISOString() }}/>}
     {search.edit && <EmployeeSheet employee={employee} closeHref={here}/>}
     <KassaUndoToast restore={restoreDebtEntryAction}/>
+    <PageMotion/>
   </div>;
 }
