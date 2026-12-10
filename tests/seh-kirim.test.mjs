@@ -441,13 +441,18 @@ test("classifyUnit: only the letter after the HP (G/Z), signs and brand ignored;
     ["BR+15G HAVOLI AGRIGAT", 15, "G", "AGREGAT"], ["Imperial 7gE havoli agrigat fn 80", 7, "G", "AGREGAT"],
     ["Qora mator 3hp", 3, null, "QISM"], ["5hp mator", 5, null, "QISM"], ["Bitzer 4GE-23 havoli", null, null, "AGREGAT"],
     ["Br+10g risiviy ustida", 10, "G", "KOMPRESSOR"], ["Br 5 gaz", null, null, "QISM"],
+    ["BR15G xavo", 15, "G", "AGREGAT"], ["BR 30Z xavo", 30, "Z", "AGREGAT"], ["BR20G havol", 20, "G", "AGREGAT"], ["BR15G xavo FN160", 15, "G", "AGREGAT"],
   ];
   for (const [name, motorHp, motorType, unitKind] of cases) assert.deepEqual(core.classifyUnit(name), { motorHp, motorType, unitKind }, name);
 });
 
 test("counted / isReturn: kompressorsiz, oil and \"$\" lines are not units; \"qaytarib oldim\" is a return", () => {
   for (const name of ["Br+10g havoli agrigat kompressorsiz", "Imperial 20g havoli kompresorsiz", "Agrigat 10g kompressor siz", "Suniso 3g", "3g yog'"]) assert.equal(core.countedName(name), false, name);
+  for (const name of ["BR20G xavo Kompsiz", "BR20G xavo komp siz", "БР 20Г хаво компсиз", "20g havoli bez kompressor"]) assert.equal(core.countedName(name), false, name);
   assert.equal(core.countedName("Imperial 10G E uzi"), true);
+  // A motor and a condenser on one line: one row, the motor (FN160 is no HP).
+  const pair = core.parseText("BR15G xavo FN160=2ta\nTohir aka oldi", at("2026-11-20T06:00:00Z")).items.map(item => [item.qty, core.rowFields("SEH", item)]);
+  assert.deepEqual(pair.map(([qty, fields]) => [qty, fields.motorHp, fields.motorType, fields.unitKind, fields.counted]), [[2, 15, "G", "AGREGAT", true]]);
   const priced = core.parseText("Imperial 10G E uzi = 1ta\n10G = 1450$\nTohir aka oldi", at("2026-11-20T06:00:00Z"));
   assert.deepEqual(priced.items.map(item => [item.name, item.counted]), [["Imperial 10G E uzi", true], ["10G", false]]);
   const back = core.parseText("Imperial 10G E uzi = 1ta\nTohir akadan qaytarib oldim", at("2026-11-20T06:00:00Z"));
@@ -508,4 +513,15 @@ test("history import: historical → already kirim (no price), pending count unc
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
   assert.match(actions, /SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < \$\{until\} AND "messageId" IN \(SELECT id FROM "SehMessage" WHERE NOT void\)`/);
   assert.match(await source("app/admin/(protected)/seh-kirim/import-form.tsx"), /const BATCH = 100;[\s\S]*!confirm\([\s\S]*name="historical" defaultChecked/);
+});
+
+test("Hisobot Excel messages: no \"tekshirish\" mark and not counted as needing a check", async () => {
+  assert.equal(core.needsCheck({ parseStatus: "CHECK", author: "Hisobot Excel" }), false);
+  assert.equal(core.needsCheck({ parseStatus: "CHECK", author: "Ikromjon" }), true);
+  assert.equal(core.needsCheck({ parseStatus: "OK", author: null }), false);
+  const { db } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const entry = { source: "SEH", tgMessageId: 9000000001, author: "Hisobot Excel", sentAt: "2026-11-21T08:47:00Z", text: "salom" };
+  assert.deepEqual(await bot.importHistory([entry, { ...entry, tgMessageId: 60, author: "Ikromjon" }], true), { added: 2, duplicate: 0, check: 1, invalid: 0 });
+  const page = await readFile(new URL("../app/admin/(protected)/seh-kirim/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /parseStatus === "CHECK"/);
 });

@@ -57,12 +57,15 @@ const HP = /(?<![\p{L}\d.,])(\d{1,3})\s?(?:hp|xp)(?!\p{L})/u; // "Qora mator 3hp
 /** The Statistika fields of a row, from its name only (brand words play no part): motor HP, G / Z, agregat / kompressor / qism.
  *  Bitzer and other model codes → no HP ("Bitzer va boshqa"). */
 export function classifyUnit(name: string): { motorHp: number | null; motorType: "G" | "Z" | null; unitKind: UnitKind } {
-  const key = latin(name), motor = /bitzer/.test(key) ? null : key.match(MOTOR), hp = motor ? null : key.match(HP);
+  // "BR15G" → "br 15g": the BR brand glued to the HP (other letters before the HP still make a model code).
+  const key = latin(name).replace(/(?<!\p{L})br(?=\d)/gu, "br "), motor = /bitzer/.test(key) ? null : key.match(MOTOR), hp = motor ? null : key.match(HP);
   const unitKind = /[hx]avo|chiller|agr[ie]gat|v[ao]d[iy]a?noy|vozdush/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi|ustid|ustig)/u.test(key) ? "KOMPRESSOR" : "QISM";
   return { motorHp: motor ? Number(motor[1]) : hp ? Number(hp[1]) : null, motorType: motor ? ((motor[2] ?? motor[3]).toUpperCase() as "G" | "Z") : null, unitKind };
 }
 /** false: not a unit that left (an agregat without its kompressor, compressor oil). */
-export const countedName = (name: string) => !/kompres+or\s?siz|suniso|(?<!\p{L})yog(?:['‘’`ʻʼ]|(?!\p{L}))/u.test(latin(name));
+/** Rows imported from the Excel report: their unread lines need no check ("tekshirish"). */
+export const needsCheck = (message: { parseStatus: string; author: string | null }) => message.parseStatus === "CHECK" && message.author !== "Hisobot Excel";
+export const countedName = (name: string) => !/kompres+or\s?siz|komp\s?siz|bez kompres+or|suniso|(?<!\p{L})yog(?:['‘’`ʻʼ]|(?!\p{L}))/u.test(latin(name));
 // UCS models: "DD-160A" = "ДД 160 А" = "DD 160 A" → DD, 160, A. DD / DJ isparitel, FN / FNV kondensator.
 const FAMILY = /(?<!\p{L})(fnv|fn|dd|dj)[\s-]*(\d{1,4})(?:[\s-]*([a-z])(?!\p{L}))?/u;
 export function ucsModel(name: string) {
@@ -317,7 +320,7 @@ export function createSehBot(deps: {
       const sentAt = Date.parse(String(entry?.sentAt)), id = Number(entry?.tgMessageId);
       if ((entry?.source !== "SEH" && entry?.source !== "UCS") || !Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(sentAt) || typeof entry.text !== "string") { result.invalid++; return; }
       const status = await save(entry.source, { message_id: id, date: Math.floor(sentAt / 1000), chat: { id: Number(entry.source === "SEH" ? seh : ucs) }, from: { first_name: typeof entry.author === "string" ? entry.author.slice(0, 100) : undefined }, text: entry.text.slice(0, 4000) }, false, historical);
-      if (status === "duplicate") result.duplicate++; else { result.added++; if (status === "CHECK") result.check++; }
+      if (status === "duplicate") result.duplicate++; else { result.added++; if (status === "CHECK" && entry.author !== "Hisobot Excel") result.check++; }
     }));
     if (!Array.isArray(entries)) result.invalid++;
     return result;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
-import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
+import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, needsCheck, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
 import { usd } from "@/lib/seh-kirim/price";
 import { getBuyerNames, getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
@@ -11,13 +11,14 @@ import { connectBotAction, editItemAction, linkOwnerAction, renormalizeAction, s
 import { HistoryImport } from "./import-form";
 import { KirimForm } from "./kirim-form";
 import { SehSearch } from "./search";
+import { SehSeason } from "./season";
 import { SehStats } from "./stats";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
 // "Telegram tarixini yuklash" reads up to 100 messages per server action call (AI, 8 at a time).
 export const maxDuration = 300;
-type Search = { q?: string; src?: string; month?: string; status?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string; view?: string; period?: string; kind?: string; variant?: string; from?: string; to?: string };
+type Search = { q?: string; src?: string; month?: string; status?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string; view?: string; period?: string; kind?: string; variant?: string; from?: string; to?: string; all?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -31,8 +32,8 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   await requireRole("SUPER_ADMIN");
   const search = await searchParams;
   const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
-  const month = sehMonth(search.month), stat = search.view === "stat";
-  const [all, buyers, settings, first] = await Promise.all([stat ? [] : getSehRows(source, month), stat ? [] : getBuyerNames(), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
+  const month = sehMonth(search.month), season = search.view === "season" && tabKey === "seh", stat = search.view === "stat"; // season: Ikromjon seh only
+  const [all, buyers, settings, first] = await Promise.all([stat || season ? [] : getSehRows(source, month), stat || season ? [] : getBuyerNames(), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
   const query = (patch: Partial<Search> & { status?: string }) => {
     const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, q: search.q, status, name: search.name, view: search.view, period: search.period, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
@@ -53,8 +54,9 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       <div><h1>{tab.label} — <em>oldi-berdi</em></h1>
       <p className="sk-sub">Faqat {tab.group} guruhidan · sariq qator — hali kirim qilinmagan</p></div>
       <nav className="seg sk-view" aria-label="Ko‘rinish">
-        <Link href={query({ view: "list" })} className={stat ? "" : "on"} aria-current={stat ? undefined : "page"}>📋 Oldi-berdi</Link>
+        <Link href={query({ view: "list" })} className={stat || season ? "" : "on"} aria-current={stat || season ? undefined : "page"}>📋 Oldi-berdi</Link>
         <Link href={query({ view: "stat" })} className={stat ? "on" : ""} aria-current={stat ? "page" : undefined}>📊 Statistika</Link>
+        {tabKey === "seh" && <Link href={query({ view: "season" })} className={season ? "on" : ""} aria-current={season ? "page" : undefined}>📅 Mavsum</Link>}
       </nav>
     </header>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
@@ -63,7 +65,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {stat ? <>
       <nav className="sk-bar" aria-label="Filtrlar">{tabs}</nav>
       <SehStats source={source} period={search.period ?? "month"} query={{ src: tabKey, view: "stat", kind: search.kind, variant: search.variant, from: search.from, to: search.to }}/>
-    </> : <>
+    </> : season ? <SehSeason kind={search.kind} all={search.all === "1"}/> : <>
     <nav className="sk-kpis" aria-label="Holat">
       <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
       <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <StatCounter value={counts.done}/></Link>
@@ -87,10 +89,10 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           <td data-label="Sana">{ddmm(row.docDate)} {time(row.message.sentAt)}</td>
           <td data-label="Nomi">
             <span className="sk-name">{row.name}</span>
-            <details className="sk-more" open={row.message.parseStatus === "CHECK" && !row.void}>
-              <summary>{row.message.parseStatus === "CHECK" ? <span className="sk-check">tekshirish</span> : "⋯"}</summary>
+            <details className="sk-more" open={needsCheck(row.message) && !row.void}>
+              <summary>{needsCheck(row.message) ? <span className="sk-check">tekshirish</span> : "⋯"}</summary>
               <p className="sk-raw">{row.message.author ? `${row.message.author}: ` : ""}{row.message.text}</p>
-              {row.message.parseStatus === "CHECK" && <form action={editItemAction} className="sk-edit"><input type="hidden" name="id" value={row.id}/><input name="name" defaultValue={row.name} aria-label="Nomi" required/><input name="qty" defaultValue={String(row.qty)} inputMode="decimal" aria-label="Soni" required/><button type="submit">Saqlash</button></form>}
+              {needsCheck(row.message) && <form action={editItemAction} className="sk-edit"><input type="hidden" name="id" value={row.id}/><input name="name" defaultValue={row.name} aria-label="Nomi" required/><input name="qty" defaultValue={String(row.qty)} inputMode="decimal" aria-label="Soni" required/><button type="submit">Saqlash</button></form>}
               <form action={voidMessageAction}><input type="hidden" name="id" value={row.message.id}/><input type="hidden" name="void" value={row.void ? "0" : "1"}/><button type="submit" className="sk-link">{row.void ? "Xabarni tiklash" : "Xabar o‘chirilgan — bekor qilish (void)"}</button></form>
             </details>
           </td>

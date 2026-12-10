@@ -1,0 +1,17 @@
+/* Seh "📅 Mavsum" ("Claude outputs/seh_mavsum_maket7.png"); colours from stats.css (.g lime, .z --blue). */
+.ss-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.ss-head h2{margin:0;font-size:clamp(24px,3vw,40px);font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ss-head em{font-style:normal;color:var(--limeTx)}
+.ss-head p{margin:6px 0 0;color:var(--mut);font-size:14px}
+.ss-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ss-card header{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;font-size:12px;color:var(--mut)}
+.ss-card header .now{color:var(--tx);font-weight:700}
+.sk-stats .ss-name{background:none;font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.sk-stats .ss-name.g{color:var(--limeTx)}.sk-stats .ss-name.z{color:var(--blue)}
+.ss-bars{display:block;width:100%;height:auto;margin:8px 0}
+.ss-bars text{text-anchor:middle;font-size:10px;fill:var(--dim)}
+.ss-card footer{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mut)}.ss-card footer b{color:var(--tx)}
+.ss-all{justify-self:center}
+.ss-other h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mut)}
+.ss-other ul{margin:0;padding:0;list-style:none;columns:3 220px;font-size:13px;color:var(--tx)}.ss-other li{padding:3px 0;break-inside:avoid}
+@media (max-width:1300px){.ss-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.ss-grid{grid-template-columns:minmax(0,1fr)}}
