@@ -1,7 +1,7 @@
 /* Lead page /l/<product>: on a 375 × 667 phone the product row and the whole form are in the first screen. */
 .landing-page{color:var(--tx)}
 .landing-shell{min-height:100dvh;position:relative;z-index:1}
-.landing-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;padding:0 16px;background:rgba(7,7,13,.9);border-bottom:1px solid var(--line)}
+.landing-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;padding:0 16px;background:color-mix(in srgb,var(--bg) 90%,transparent);border-bottom:1px solid var(--line)}
 .landing-brand{display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;letter-spacing:.02em;color:var(--tx)}
 .landing-brand span{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--lime);color:var(--ink);font-size:13px}
 .landing-call{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;background:var(--lime);color:var(--ink);font-weight:700;font-size:13px}
