@@ -130,15 +130,32 @@ export const setKirim = (db: Pick<PrismaClient, "sehItem">, id: string, userId: 
   ? db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId } })
   : db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null } });
 
-type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number }; from?: { first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
+type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
 export type SehUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage };
 
-export function createSehBot(deps: { db: Db; secret: string | undefined; analyze?: (text: string) => Promise<AiRow[]> }) {
+const LABEL = { SEH: "BK Seh", UCS: "UCS" } as const;
+const stamp = (date: Date) => { const iso = new Date(date.getTime() + TZ).toISOString(); return `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}`; };
+const clip = (text: string) => text.length > 1500 ? `${text.slice(0, 1500)}…` : text;
+/** A Telegram API error: its description in `message`, `retryAfter` on 429. */
+type TgError = { message?: string; retryAfter?: number };
+
+export function createSehBot(deps: {
+  db: Db; secret: string | undefined; analyze?: (text: string) => Promise<AiRow[]>;
+  /** Telegram, used only for the owner's private chat (and forward/delete there); never sends to a group. */
+  tg?: (method: string, payload: Record<string, unknown>) => Promise<unknown>; siteUrl?: string; wait?: (ms: number) => Promise<unknown>;
+}) {
   const { db } = deps;
   const chats = async () => {
-    const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true } });
-    return { seh: settings?.sehChatId || DEFAULT_CHATS.SEH, ucs: settings?.ucsChatId || DEFAULT_CHATS.UCS };
+    const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } });
+    const seh = settings?.sehChatId || DEFAULT_CHATS.SEH, ucs = settings?.ucsChatId || DEFAULT_CHATS.UCS, owner = settings?.sehOwnerChatId;
+    return { seh, ucs, owner: owner && owner !== seh && owner !== ucs ? owner : null, linkCode: settings?.sehLinkCode ?? null };
   };
+  /** A notice to the Super Admin's private chat only; nothing when it is not linked. */
+  async function notify(text: string) {
+    const { owner } = await chats();
+    if (!deps.tg || !owner) return;
+    await deps.tg("sendMessage", { chat_id: owner, text, link_preview_options: { is_disabled: true } }).catch(error => console.error("Seh bot notice failed", { message: (error as TgError).message }));
+  }
   async function save(source: Source, message: TgMessage, edited: boolean): Promise<"duplicate" | Parsed["status"]> {
     const chatId = String(message.chat.id), key = { chatId_tgMessageId: { chatId, tgMessageId: message.message_id } };
     const existing = await db.sehMessage.findUnique({ where: key, include: { items: true } });
@@ -149,12 +166,13 @@ export function createSehBot(deps: { db: Db; secret: string | undefined; analyze
     const fields = { text: message.text ?? message.caption ?? "[matnsiz xabar]", parseStatus: parsed.status, editedAt: message.edit_date ? new Date(message.edit_date * 1000) : null };
     // An edit finds each row's previous version (same name and quantity, same name, else the same place):
     // its kirim mark stays while the quantity is the same, and a name fixed by hand (manualEdited) is kept.
-    const before = existing?.items ?? [], pool = [...before];
+    const before = existing?.items ?? [], pool = [...before], dropped: typeof before = [];
     const items = parsed.items.map((item, index) => {
       let found = pool.findIndex(row => row.normName === item.normName && Number(row.qty) === item.qty && row.direction === item.direction);
       if (found < 0) found = pool.findIndex(row => row.normName === item.normName && row.direction === item.direction);
       if (found < 0) found = pool.indexOf(before[index]);
       const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
+      if (prev?.kirimAt && !same) dropped.push(prev);
       return { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
@@ -163,10 +181,21 @@ export function createSehBot(deps: { db: Db; secret: string | undefined; analyze
       catch (error) { if ((error as { code?: string })?.code !== "P2002") throw error; return edited ? save(source, message, true) : "duplicate"; }
       return parsed.status;
     }
+    // The old text is kept (prevText) in the same write that replaces it.
+    const changed = existing.text !== fields.text;
     await db.$transaction([
       db.sehItem.deleteMany({ where: { messageId: existing.id } }),
-      db.sehMessage.update({ where: { id: existing.id }, data: { ...fields, items: { create: items } } }),
+      db.sehMessage.update({ where: { id: existing.id }, data: { ...fields, ...(changed ? { prevText: existing.text } : {}), items: { create: items } } }),
     ]);
+    dropped.push(...pool.filter(row => row.kirimAt));
+    if (changed) await notify([
+      `✏️ ${existing.author ?? "—"} xabarni tahrirladi — ${LABEL[source]}`,
+      `📅 ${stamp(existing.sentAt)}`,
+      `Oldin: ${clip(existing.text)}`,
+      `Endi: ${clip(fields.text)}`,
+      dropped.length ? `⚠️ Kirim belgisi olib tashlandi: ${dropped.map(row => `${row.name} (${Number(row.qty)})`).join(", ")}` : "",
+      `🔗 ${deps.siteUrl ?? ""}/admin/seh-kirim?src=${source.toLowerCase()}&month=${new Date(existing.sentAt.getTime() + TZ).toISOString().slice(0, 7)}`,
+    ].filter(Boolean).join("\n"));
     return parsed.status;
   }
 
@@ -176,6 +205,8 @@ export function createSehBot(deps: { db: Db; secret: string | undefined; analyze
     if (!expected.length || expected.length !== actual.length || !timingSafeEqual(expected, actual)) return { status: 401 };
     const message = update?.message ?? update?.edited_message;
     if (!message?.chat || typeof message.message_id !== "number") return { status: 200 };
+    // Private chat: only "/start <one-time code>" from the site's "Shaxsiy xabarni ulash"; anyone else gets no answer.
+    if (message.chat.type === "private") return { status: 200, run: update?.message?.text?.startsWith("/start ") ? () => link(message) : undefined };
     const chat = String(message.chat.id), { seh, ucs } = await chats();
     // One chat set for both would put UCS rows under Seh: nothing is saved until the settings are fixed.
     const source: Source | null = seh === ucs ? null : chat === seh ? "SEH" : chat === ucs ? "UCS" : null;
@@ -199,5 +230,40 @@ export function createSehBot(deps: { db: Db; secret: string | undefined; analyze
     return result;
   }
 
-  return { receive, importHistory };
+  async function link(message: TgMessage) {
+    const code = message.text!.split(/\s+/)[1], { linkCode } = await chats();
+    if (!code || !linkCode || code !== linkCode || !message.from?.id) return;
+    await db.siteSettings.update({ where: { id: "global" }, data: { sehOwnerChatId: String(message.from.id), sehLinkCode: null } });
+    await notify("✅ Ulandi: Seh va UCS guruhlaridagi tahrir va o‘chirishlar shu yerga keladi.");
+  }
+
+  /** Daily cron: Telegram says nothing about deletions, so each message of the last 30 days is forwarded to the owner
+   *  (silently, the copy deleted at once). "message to forward not found" → void + deletedAt + a notice; any other error marks nothing. */
+  async function checkDeleted(budgetMs = 250_000) {
+    const { owner } = await chats(), result = { checked: 0, deleted: 0 }, started = Date.now();
+    if (!deps.tg || !owner) return result;
+    const messages = await db.sehMessage.findMany({ where: { void: false, sentAt: { gte: new Date(started - 30 * 86_400_000) } }, orderBy: { sentAt: "asc" }, select: { id: true, source: true, chatId: true, tgMessageId: true, author: true, sentAt: true, text: true } });
+    for (const message of messages) {
+      if (Date.now() - started > budgetMs) break;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const copy = await deps.tg("forwardMessage", { chat_id: owner, from_chat_id: message.chatId, message_id: message.tgMessageId, disable_notification: true }) as { message_id: number };
+          await deps.tg("deleteMessage", { chat_id: owner, message_id: copy.message_id }).catch(() => undefined);
+        } catch (error) {
+          const { message: description = "", retryAfter } = error as TgError;
+          if (retryAfter && attempt < 2) { await (deps.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms))))(retryAfter * 1000); continue; }
+          if (/message to forward not found/i.test(description)) {
+            await db.sehMessage.update({ where: { id: message.id }, data: { void: true, deletedAt: new Date() } });
+            result.deleted++;
+            await notify([`🗑 ${message.author ?? "—"} xabarni o‘chirdi — ${LABEL[message.source]}`, `📅 ${stamp(message.sentAt)}`, `Matn edi: ${clip(message.text)}`, "Saytda “o‘chirilgan” deb belgilandi"].join("\n"));
+          }
+        }
+        break;
+      }
+      result.checked++;
+    }
+    return result;
+  }
+
+  return { receive, importHistory, checkDeleted };
 }

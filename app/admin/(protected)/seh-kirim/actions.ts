@@ -1,4 +1,5 @@
 "use server";
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/require-admin";
@@ -66,4 +67,12 @@ export async function importHistoryAction(form: FormData) {
   const { added, duplicate, check, invalid } = await sehBot().importHistory(entries);
   done();
   redirect(`/admin/seh-kirim?import=${[added, duplicate, check, invalid].join("-")}`);
+}
+
+/** "Shaxsiy xabarni ulash": a one-time code; the bot links the chat that sends "/start <code>" (lib/seh-kirim/core.ts). */
+export async function linkOwnerAction() {
+  await requireRole("SUPER_ADMIN");
+  const code = randomBytes(12).toString("hex");
+  await getDb().siteSettings.upsert({ where: { id: "global" }, create: { id: "global", sehLinkCode: code }, update: { sehLinkCode: code } });
+  redirect("/admin/seh-kirim?link=1");
 }

@@ -58,19 +58,21 @@ test("AI rows are used only when every number is written in the message", async 
   assert.equal(failed.items[0].qty, 3);
 });
 
-function fakeDb() {
+function fakeDb(settings = {}) {
   const messages = [], items = [];
+  settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
   const sehItem = {
     deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
     updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
   };
   const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${items.length + 1}`, messageId, ...item }));
   const db = {
-    siteSettings: { findUnique: async () => ({ sehChatId: null, ucsChatId: "-100" }) },
+    siteSettings: { settings, findUnique: async () => ({ ...settings }), update: async ({ data }) => Object.assign(settings, data) },
     sehMessage: {
       findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
       create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
-      update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); addItems(row.id, nested.create); return row; },
+      update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); if (nested) addItems(row.id, nested.create); return row; },
+      findMany: async () => messages.filter(m => !m.void),
     },
     sehItem,
     $transaction: async operations => Promise.all(operations),
@@ -184,6 +186,74 @@ test("the bot never writes to the groups: no Telegram call while reading, only s
   } finally { globalThis.fetch = realFetch; }
   assert.deepEqual(calls, []);
   const code = (await Promise.all(["lib/seh-kirim/core.ts", "lib/seh-kirim/bot.ts", "app/api/telegram/seh/route.ts", "app/admin/(protected)/seh-kirim/actions.ts"].map(source))).join("\n");
-  assert.doesNotMatch(code, /sendMessage|setMessageReaction|sendDocument|sendPhoto|forwardMessage/);
+  assert.doesNotMatch(code, /setMessageReaction|sendDocument|sendPhoto|copyMessage/);
   assert.deepEqual([...code.matchAll(/sehTg\("(\w+)"/g)].map(match => match[1]), ["setWebhook"]);
+});
+
+const OWNER = "777";
+function telegram(fail = {}) {
+  const calls = [];
+  const tg = async (method, payload) => {
+    calls.push({ method, ...payload });
+    const error = method === "forwardMessage" && fail[payload.message_id]?.();
+    if (error) throw error;
+    return { message_id: 900 + calls.length };
+  };
+  return { calls, tg };
+}
+const groups = ["-4868250461", "-100"];
+
+test("edit notice: only when the text changed, only to the linked owner, never to a group", async () => {
+  for (const owner of [OWNER, null]) {
+    const { db } = fakeDb({ sehOwnerChatId: owner }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg, siteUrl: "https://x.uz" });
+    const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 80, date: Date.parse("2026-11-29T09:43:00Z") / 1000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, from: { first_name: "Ikromjon" }, text } });
+    await send("A1 = 2ta\nTohir aka oldi");
+    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).items[0].id, "boss", true);
+    await send("A1 = 2ta\nTohir aka oldi", true); // same text: no notice
+    await send("A1 = 3ta\nTohir aka oldi", true);
+    if (!owner) { assert.deepEqual(calls, []); continue; }
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].chat_id, OWNER);
+    assert.equal(calls[0].text, "✏️ Ikromjon xabarni tahrirladi — BK Seh\n📅 29.11 14:43\nOldin: A1 = 2ta\nTohir aka oldi\nEndi: A1 = 3ta\nTohir aka oldi\n⚠️ Kirim belgisi olib tashlandi: A1 (2)\n🔗 https://x.uz/admin/seh-kirim?src=seh&month=2026-11");
+    assert.equal((await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).prevText, "A1 = 2ta\nTohir aka oldi");
+  }
+});
+
+test("delete check: not found → void + one notice; other errors mark nothing; a good forward's copy is deleted; groups get no message", async () => {
+  const { db, messages } = fakeDb({ sehOwnerChatId: OWNER });
+  const now = Date.now() / 1000;
+  for (const [id, text] of [[1, "A = 1ta\nTohir aka oldi"], [2, "B = 2ta\nTohir aka oldi"], [3, "C = 3ta\nTohir aka oldi"], [4, "D = 4ta\nTohir aka oldi"]]) await deliver(core.createSehBot({ db, secret: "s3cret" }), update(-4868250461, text, { message_id: id, date: Math.floor(now) - 3600 }));
+  let limited = 0;
+  const waits = [], { calls, tg } = telegram({
+    2: () => new Error("Seh bot forwardMessage failed: Bad Request: message to forward not found"),
+    3: () => new Error("fetch failed"),
+    4: () => limited++ ? null : Object.assign(new Error("Too Many Requests"), { retryAfter: 2 }),
+  });
+  const bot = core.createSehBot({ db, secret: "s3cret", tg, wait: async ms => waits.push(ms) });
+  assert.deepEqual(await bot.checkDeleted(), { checked: 4, deleted: 1 });
+  assert.deepEqual(messages.map(m => [m.tgMessageId, !!m.void, !!m.deletedAt]), [[1, false, false], [2, true, true], [3, false, false], [4, false, false]]);
+  assert.deepEqual(waits, [2000]);
+  const notices = calls.filter(call => call.method === "sendMessage");
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].text, /^🗑 Ikromjon xabarni o‘chirdi — BK Seh\n📅 \d\d\.\d\d \d\d:\d\d\nMatn edi: B = 2ta\nTohir aka oldi\nSaytda “o‘chirilgan” deb belgilandi$/);
+  const forwards = calls.filter(call => call.method === "forwardMessage");
+  assert.ok(forwards.every(call => call.chat_id === OWNER && call.disable_notification === true));
+  const deletes = calls.filter(call => call.method === "deleteMessage");
+  assert.deepEqual(deletes.map(call => call.chat_id), [OWNER, OWNER]); // the copies of 1 and 4
+  assert.ok(calls.every(call => !groups.includes(String(call.chat_id))));
+});
+
+test("/start: only with the one-time code; a stranger or no code links nothing and gets no answer", async () => {
+  const { db } = fakeDb({ sehLinkCode: "abc123" }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg });
+  const start = (text, from = 42) => deliver(bot, { update_id: 5, message: { message_id: 1, date: 1, chat: { id: from, type: "private" }, from: { id: from }, text } });
+  await start("/start");
+  await start("/start wrong", 99);
+  await start("salom");
+  assert.equal(db.siteSettings.settings.sehOwnerChatId, null);
+  assert.deepEqual(calls, []);
+  await start("/start abc123");
+  assert.deepEqual([db.siteSettings.settings.sehOwnerChatId, db.siteSettings.settings.sehLinkCode], ["42", null]);
+  assert.deepEqual(calls.map(call => [call.method, call.chat_id]), [["sendMessage", "42"]]);
+  await start("/start abc123", 99); // the code works once
+  assert.equal(db.siteSettings.settings.sehOwnerChatId, "42");
 });

@@ -1,10 +1,12 @@
 import "server-only";
-// The seh bot (@krimchiqimyordamchibot, SEH_BOT_TOKEN): it only reads the two groups, it never writes to them.
+// The seh bot (@krimchiqimyordamchibot, SEH_BOT_TOKEN): it only reads the two groups, it never writes to them;
+// notices go to the Super Admin's private chat only (lib/seh-kirim/core.ts).
 import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
+import { SITE_URL } from "@/lib/site-url";
 import { createSehBot, type AiRow } from "./core";
 
 const token = () => process.env.SEH_BOT_TOKEN?.trim();
@@ -14,9 +16,9 @@ export const sehSecret = () => { const value = token(); return value ? createHas
 export async function sehTg(method: string, payload: Record<string, unknown>) {
   if (!token()) throw new Error("SEH_BOT_TOKEN is not configured");
   const response = await fetch(`https://api.telegram.org/bot${token()}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), cache: "no-store", signal: AbortSignal.timeout(15_000) });
-  const body = await response.json().catch(() => null) as { ok?: boolean; result?: unknown; description?: string } | null;
+  const body = await response.json().catch(() => null) as { ok?: boolean; result?: unknown; description?: string; parameters?: { retry_after?: number } } | null;
   // The description is Telegram's text (never the token).
-  if (!body?.ok) throw new Error(`Seh bot ${method} failed: ${body?.description ?? response.status}`);
+  if (!body?.ok) throw Object.assign(new Error(`Seh bot ${method} failed: ${body?.description ?? response.status}`), { retryAfter: body?.parameters?.retry_after });
   return body.result;
 }
 
@@ -38,4 +40,4 @@ async function analyze(text: string): Promise<AiRow[]> {
   return response.output_parsed.rows;
 }
 
-export const sehBot = () => createSehBot({ db: getDb(), secret: sehSecret(), analyze });
+export const sehBot = () => createSehBot({ db: getDb(), secret: sehSecret(), analyze, tg: sehTg, siteUrl: SITE_URL });

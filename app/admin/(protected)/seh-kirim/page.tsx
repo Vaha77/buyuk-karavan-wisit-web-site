@@ -4,13 +4,13 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { DEFAULT_CHATS, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
-import { connectBotAction, editItemAction, importHistoryAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
 // "Telegram tarixini yuklash" reads every message (AI, 8 at a time) inside its server action.
 export const maxDuration = 300;
-type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string };
+type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -25,7 +25,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const search = await searchParams;
   const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
   const month = sehMonth(search.month);
-  const [rows, settings] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true } })]);
+  const [rows, settings] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } })]);
   const query = (patch: Partial<Search>) => {
     const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
@@ -67,7 +67,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           <td data-label="Soni" className="c">{qty(row.qty, row.unit)}</td>
           <td data-label={tab.who}>{row.person ?? "—"}</td>
           <td data-label="Kirim" className="c">
-            {row.void ? <span className="sk-muted">bekor qilingan</span>
+            {row.void ? <span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span>
               : <form action={toggleKirimAction}><input type="hidden" name="id" value={row.id}/><input type="hidden" name="on" value={row.kirimAt ? "0" : "1"}/>
                 {row.kirimAt
                   ? <button type="submit" className="sk-done" title={`${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish`}>✓ {ddmm(row.kirimAt)}</button>
@@ -105,6 +105,9 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
         <label>Telegram tarixini yuklash (JSON: source, tgMessageId, author, sentAt, text) <input type="file" name="file" accept=".json,application/json" required/></label>
         <button type="submit">Yuklash</button>
       </form>
+      <p>Shaxsiy xabar (tahrir / o‘chirish): {settings?.sehOwnerChatId ? <b>Ulangan ✓</b> : "ulanmagan"}</p>
+      {search.link && settings?.sehLinkCode && <p className="sk-note">Telegram’da oching: <a href={`https://t.me/krimchiqimyordamchibot?start=${settings.sehLinkCode}`}>t.me/krimchiqimyordamchibot</a> yoki botga yozing: <code>/start {settings.sehLinkCode}</code></p>}
+      <form action={linkOwnerAction}><button type="submit" className="sk-link">Shaxsiy xabarni ulash</button></form>
       <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
     </details>
   </div>;

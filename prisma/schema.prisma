@@ -231,6 +231,9 @@ model SiteSettings {
   // Seh oldi-berdi: the two Telegram groups the seh bot reads (null = defaults in lib/seh-kirim/core.ts).
   sehChatId            String? @db.VarChar(32)
   ucsChatId            String? @db.VarChar(32)
+  // The Super Admin's private chat with the seh bot (edit / delete notices) and the one-time /start code that links it.
+  sehOwnerChatId       String? @db.VarChar(32)
+  sehLinkCode          String? @db.VarChar(40)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 }
@@ -2296,6 +2299,9 @@ model SehMessage {
   sentAt      DateTime
   text        String
   editedAt    DateTime?
+  // The text before the last Telegram edit; deletedAt: found deleted in Telegram by the daily check (also void).
+  prevText    String?
+  deletedAt   DateTime?
   parseStatus SehParseStatus
   void        Boolean        @default(false)
   createdAt   DateTime       @default(now())

@@ -15,7 +15,7 @@ export function sehMonth(raw?: string) {
 export async function getSehRows(source: Source, month: { from: Date; to: Date }) {
   const rows = await getDb().sehItem.findMany({
     where: { source, direction: "OUT", docDate: { gte: month.from, lt: month.to } },
-    include: { message: { select: { id: true, sentAt: true, void: true, parseStatus: true, text: true, author: true } }, kirimBy: { select: { name: true } } },
+    include: { message: { select: { id: true, sentAt: true, void: true, deletedAt: true, parseStatus: true, text: true, author: true } }, kirimBy: { select: { name: true } } },
     orderBy: [{ docDate: "desc" }, { message: { sentAt: "desc" } }, { id: "asc" }],
   });
   return rows.map(row => ({ ...row, qty: Number(row.qty), void: row.message.void }));
