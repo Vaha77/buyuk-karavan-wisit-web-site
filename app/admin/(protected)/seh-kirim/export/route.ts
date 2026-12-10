@@ -16,8 +16,8 @@ export async function GET(request: Request) {
   const local = (date: Date) => new Date(date.getTime() + 5 * 3_600_000);
   const workbook = new ExcelJS.Workbook();
   const list = workbook.addWorksheet(source === "SEH" ? "Ikromjon seh" : "UCS");
-  list.columns = [{ header: "Sana", key: "date", width: 12 }, { header: "Nomi", key: "name", width: 40 }, { header: "Soni", key: "qty", width: 9 }, { header: source === "SEH" ? "Kim oldi" : "Kimga", key: "person", width: 22 }, { header: "Kirim", key: "kirim", width: 12 }, { header: "Narx", key: "price", width: 11 }, { header: "Summa", key: "sum", width: 13 }];
-  for (const row of [...rows].reverse()) list.addRow({ date: local(row.docDate), name: row.name, qty: row.qty, person: row.person ?? "", kirim: row.kirimAt ? `✓ ${local(row.kirimAt).toISOString().slice(5, 10).split("-").reverse().join(".")}` : "", price: row.kirimPrice ?? "", sum: row.kirimSum ?? "" });
+  list.columns = [{ header: "Sana", key: "date", width: 12 }, { header: "Nomi", key: "name", width: 40 }, { header: "Soni", key: "qty", width: 9 }, { header: source === "SEH" ? "Kim oldi" : "Kimga", key: "person", width: 22 }, { header: "Kirim", key: "kirim", width: 12 }, { header: "Narx", key: "price", width: 11 }, { header: "Summa", key: "sum", width: 13 }, { header: "Kimga / izoh", key: "buyer", width: 24 }];
+  for (const row of [...rows].reverse()) list.addRow({ date: local(row.docDate), name: row.name, qty: row.qty, person: row.person ?? "", kirim: row.kirimAt ? `✓ ${local(row.kirimAt).toISOString().slice(5, 10).split("-").reverse().join(".")}` : "", price: row.kirimPrice ?? "", sum: row.kirimSum ?? "", buyer: row.buyer ?? "" });
   list.getColumn("date").numFmt = "dd.mm.yyyy";
   for (const key of ["price", "sum"]) list.getColumn(key).numFmt = "#,##0.00";
   const sum = workbook.addWorksheet("Oy yakuni");

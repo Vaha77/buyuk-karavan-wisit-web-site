@@ -2,10 +2,13 @@
 // The database and the AI come in as deps, so tests/seh-kirim.test.mjs runs it with mocks; lib/seh-kirim/bot.ts wires the real ones.
 import { timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "../../generated/prisma/client";
+import { parseUcs } from "./ucs";
 
 export type Source = "SEH" | "UCS";
 export type Direction = "OUT" | "IN";
-export type Row = { docDate: Date; name: string; normName: string; qty: number; unit: string; direction: Direction; person: string | null };
+/** The flags a parser may know from the message (not the name): a return, a "$" price line, the UCS section's party. */
+export type RowFlags = { counted: boolean; isReturn: boolean; party: string | null; partyNote: string | null };
+export type Row = { docDate: Date; name: string; normName: string; qty: number; unit: string; direction: Direction; person: string | null } & Partial<RowFlags>;
 export type Parsed = { status: "OK" | "CHECK" | "SKIP"; items: Row[] };
 /** What the AI returns; every number is checked against the text before it is used. */
 export type AiRow = { date: string | null; name: string; qty: number | null; unit: string | null; direction: Direction | null; person: string | null };
@@ -20,7 +23,7 @@ const DATE_RE = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\s*:?\s*$/;
 const AKA = "(?:aka|ака|opa|опа)";
 // Seh: "Abduvohit akadan oldim" → IN; "Abduvohit aka oldi", "Tohir akaga" → OUT. UCS: "Эшободдан келди/олдик" → IN; "Эшободга бердик" → OUT.
 const DIRECTIONS: Array<[RegExp, Direction]> = [
-  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)\\s?(?:dan|дан)\\s+(?:oldi|olib|keldi|олди|олиб|келди)\\p{L}*`, "iu"), "IN"],
+  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)\\s?(?:dan|дан)\\s+(?:(?:qaytarib|қайтариб|кайтариб)\\s+)?(?:oldi|olib|keldi|олди|олиб|келди)\\p{L}*`, "iu"), "IN"],
   [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)(?:ga|га)\\s+(?:berdi|берди)\\p{L}*`, "iu"), "OUT"],
   [new RegExp(`(\\p{L}+\\s+${AKA})\\s+(?:oldi|олди|olib ketdi|олиб кетди)${NL}`, "iu"), "OUT"],
   [new RegExp(`(\\p{L}+\\s+${AKA})(?:ga|га)${NL}`, "iu"), "OUT"],
@@ -39,7 +42,7 @@ const ALIASES: Array<[RegExp, string]> = [
 /** The comparison key: lower case, one spelling of apostrophes / spaces, "fn siz" → "fnsiz", the alias map. */
 const CYRILLIC: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "yu", я: "ya", ў: "o", қ: "q", ғ: "g", ҳ: "h" };
 /** The comparison key: lower case, Cyrillic in Latin letters, the alias map, then no spaces / "-" / "_" / apostrophes ("ДД-160А" = "DD 160 A"). */
-const latin = (name: string) => name.toLowerCase().replace(/[а-яёўқғҳ]/g, letter => CYRILLIC[letter] ?? letter);
+export const latin = (name: string) => name.toLowerCase().replace(/[а-яёўқғҳ]/g, letter => CYRILLIC[letter] ?? letter);
 export function normName(name: string) {
   let key = latin(name).replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
   for (const [from, to] of ALIASES) key = key.replace(from, to);
@@ -47,14 +50,30 @@ export function normName(name: string) {
 }
 
 export type UnitKind = "AGREGAT" | "KOMPRESSOR" | "QISM";
-// The HP right before G / Z ("20g", "Br+20g", "Br-20z", "20G E"); a letter after it ("6GE-40") or before the number ("4NES20") is a model code.
-const MOTOR = /(?<![\p{L}\d.,])(\d{1,3})([gz])(?!\p{L})/u;
-/** The Statistika fields of a row, from its name only (brand words play no part): motor HP, G / Z, agregat / kompressor / qism. */
+// Only the letter right after the HP counts (G plyusovoy, Z minusovoy; "+" / "-" and the brand do not): "Br+20zhavoli" → 20Z,
+// "Br+5 g uzi" → 5G, "7gE havoli" → 7G; a number after it ("6GE-40") or letters before the HP ("4NES20") make a model code.
+const MOTOR = /(?<![\p{L}\d.,])(\d{1,3})(?:([gz])(?!\p{L}*-?\d)|\s([gz])(?!\p{L}))/u;
+const HP = /(?<![\p{L}\d.,])(\d{1,3})\s?(?:hp|xp)(?!\p{L})/u; // "Qora mator 3hp" → 3, no G / Z ("Boshqa 3HP")
+/** The Statistika fields of a row, from its name only (brand words play no part): motor HP, G / Z, agregat / kompressor / qism.
+ *  Bitzer and other model codes → no HP ("Bitzer va boshqa"). */
 export function classifyUnit(name: string): { motorHp: number | null; motorType: "G" | "Z" | null; unitKind: UnitKind } {
-  const key = latin(name), motor = key.match(MOTOR);
-  const unitKind = /[hx]avo|chiller|agr[ie]gat/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi)(?!\p{L})/u.test(key) ? "KOMPRESSOR" : "QISM";
-  return { motorHp: motor ? Number(motor[1]) : null, motorType: motor ? (motor[2].toUpperCase() as "G" | "Z") : null, unitKind };
+  const key = latin(name), motor = /bitzer/.test(key) ? null : key.match(MOTOR), hp = motor ? null : key.match(HP);
+  const unitKind = /[hx]avo|chiller|agr[ie]gat|v[ao]d[iy]a?noy|vozdush/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi|ustid|ustig)/u.test(key) ? "KOMPRESSOR" : "QISM";
+  return { motorHp: motor ? Number(motor[1]) : hp ? Number(hp[1]) : null, motorType: motor ? ((motor[2] ?? motor[3]).toUpperCase() as "G" | "Z") : null, unitKind };
 }
+/** false: not a unit that left (an agregat without its kompressor, compressor oil). */
+export const countedName = (name: string) => !/kompres+or\s?siz|suniso|(?<!\p{L})yog(?:['‘’`ʻʼ]|(?!\p{L}))/u.test(latin(name));
+// UCS models: "DD-160A" = "ДД 160 А" = "DD 160 A" → DD, 160, A. DD / DJ isparitel, FN / FNV kondensator.
+const FAMILY = /(?<!\p{L})(fnv|fn|dd|dj)[\s-]*(\d{1,4})(?:[\s-]*([a-z])(?!\p{L}))?/u;
+export function ucsModel(name: string) {
+  const match = latin(name).match(FAMILY);
+  return { family: match ? match[1].toUpperCase() : null, modelSize: match ? Number(match[2]) : null, modelVariant: match?.[3]?.toUpperCase() ?? null };
+}
+/** Every field of a row that follows from its name (+ the parser's flags): classifyUnit, the UCS model, counted. */
+export const rowFields = (source: Source, row: { name: string } & Partial<RowFlags>) => ({
+  ...classifyUnit(row.name), ...(source === "UCS" ? ucsModel(row.name) : { family: null, modelSize: null, modelVariant: null }),
+  counted: (row.counted ?? true) && countedName(row.name), isReturn: row.isReturn ?? false, party: row.party ?? null, partyNote: row.partyNote ?? null,
+});
 
 const unitOf = (word: string | undefined, name: string) => {
   const unit = (word ?? name.match(/,\s*(kg|кг|m|м)$/iu)?.[1] ?? "").toLowerCase();
@@ -69,34 +88,45 @@ export function dayOf(day: number, month: number, sentAt: Date) {
   return new Date(Date.UTC(year, month - 1, day) - TZ);
 }
 
+/** A date that opens a line ("29.11" alone, "8 ноябрда: …") → that day and the rest of the line. */
+export function lineDate(line: string, sentAt: Date) {
+  const numeric = line.match(DATE_RE), named = line.match(MONTH_RE);
+  const date = numeric ? dayOf(+numeric[1], +numeric[2], sentAt) : named ? dayOf(+named[1], MONTHS.findIndex(names => new RegExp(`^(${names})`, "iu").test(named[2])) + 1, sentAt) : null;
+  return date ? { date, rest: line.slice((numeric ?? named)![0].length).trim() } : null;
+}
+export const RETURN = /qaytar|қайтар|кайтар/iu;
+
 /** The rule-based reader (and the AI's fallback): date lines, "nomi = 5ta" / "DD 160 A = 2*1581" rows, who took / gave. */
 export function parseText(text: string, sentAt: Date): Parsed {
   const items: Row[] = [];
-  let date = sentAt, current: { direction: Direction; person: string | null } | null = null, pending: Row[] = [], unread = 0;
+  // isReturn: a "…dan qaytarib oldim" header / trailer makes the rows it covers returns (like its direction and person).
+  type Dir = { direction: Direction; person: string | null; isReturn: boolean };
+  const apply = (item: Row, dir: Dir) => Object.assign(item, { direction: dir.direction, person: dir.person, isReturn: item.isReturn || dir.isReturn });
+  let date = sentAt, current: Dir | null = null, pending: Row[] = [], unread = 0;
   for (const raw of text.split(/\r?\n/)) {
     let line = raw.trim().replace(/^(?:[-•*–—]+|\d+[.)])\s+/, "");
     if (!line) continue;
-    const numeric = line.match(DATE_RE), named = line.match(MONTH_RE);
-    const found = numeric ? dayOf(+numeric[1], +numeric[2], sentAt) : named ? dayOf(+named[1], MONTHS.findIndex(names => new RegExp(`^(${names})`, "iu").test(named[2])) + 1, sentAt) : null;
-    if (found) { date = found; line = line.slice((numeric ?? named)![0].length).trim(); if (!line) continue; }
-    let dir: { direction: Direction; person: string | null } | null = null, lead = false;
+    const found = lineDate(line, sentAt);
+    if (found) { date = found.date; line = found.rest; if (!line) continue; }
+    let dir: Dir | null = null, lead = false;
     for (const [re, direction] of DIRECTIONS) {
       const match = line.match(re);
       // A phrase that opens the line ("Эшободга бердик: …") also covers the rows after it; one after the row only that row.
-      if (match) { dir = { direction, person: person(match[1]) }; lead = match.index === 0; line = line.replace(match[0], " ").replace(/^[\s:,-]+/, "").trim(); break; }
+      if (match) { dir = { direction, person: person(match[1]), isReturn: RETURN.test(line) }; lead = match.index === 0; line = line.replace(match[0], " ").replace(/^[\s:,-]+/, "").trim(); break; }
     }
     const paren = line.match(PAREN_PERSON);
-    if (paren) { const who = person(paren[1]); dir = dir ? { ...dir, person: dir.person ? `${dir.person} (${who})` : who } : { direction: "OUT", person: who }; line = line.replace(paren[0], " ").trim(); }
+    if (paren) { const who = person(paren[1]); dir = dir ? { ...dir, person: dir.person ? `${dir.person} (${who})` : who } : { direction: "OUT", person: who, isReturn: false }; line = line.replace(paren[0], " ").trim(); }
     const match = line.match(ITEM_EQ) ?? line.match(ITEM_UNIT);
     const name = match?.[1].replace(/[\s,;:-]+$/, "").trim();
     if (!match || !name || !/\p{L}/u.test(name)) {
-      if (dir) { if (pending.length) { pending.forEach(item => Object.assign(item, dir)); pending = []; current = null; } else current = dir; }
+      if (dir) { if (pending.length) { pending.forEach(item => apply(item, dir!)); pending = []; current = null; } else current = dir; }
       else if (line.replace(/[\s:.,!-]+/g, "")) unread++;
       continue;
     }
-    const item: Row = { docDate: date, name, normName: normName(name), qty: Number(match[2].replace(",", ".")), unit: unitOf(match[3], name), direction: "OUT", person: null };
+    // A "$" line is a price calculation, not a unit; "qaytarib" on the row's own line makes it a return.
+    const item: Row = { docDate: date, name, normName: normName(name), qty: Number(match[2].replace(",", ".")), unit: unitOf(match[3], name), direction: "OUT", person: null, counted: !raw.includes("$"), isReturn: RETURN.test(raw) };
     if (dir && lead) current = dir;
-    if (dir ?? current) Object.assign(item, dir ?? current); else pending.push(item);
+    if (dir ?? current) apply(item, (dir ?? current)!); else pending.push(item);
     items.push(item);
   }
   // Rows nobody was named for stay OUT (the usual case) but are marked for checking, as are lines that were not understood.
@@ -112,9 +142,14 @@ export async function parseMessage(text: string, sentAt: Date, analyze?: (text: 
   try {
     const rows = await analyze(text), written = quantities(text), lower = text.toLowerCase();
     if (!rows.length || rows.some(row => row.qty === null || !written.has(row.qty) || !(row.qty > 0) || !row.name.trim() || !lower.includes(row.name.trim().toLowerCase().split(/\s+/)[0]))) return parseText(text, sentAt);
+    // The AI gives no flags: each row borrows the rule reader's (same name, once), else its own line's ("$", "qaytarib") —
+    // the same rule renormalize uses, so the webhook, the history import and "Qayta hisoblash" agree.
+    const rules = parseText(text, sentAt).items, lines = text.split(/\r?\n/);
     const items = rows.map(row => {
-      const [day, month] = (row.date ?? "").split(/[./]/).map(Number);
-      return { docDate: dayOf(day, month, sentAt) ?? sentAt, name: row.name.trim(), normName: normName(row.name), qty: row.qty!, unit: unitOf(row.unit ?? undefined, row.name), direction: row.direction ?? "OUT" as const, person: row.person?.trim() || null };
+      const [day, month] = (row.date ?? "").split(/[./]/).map(Number), name = row.name.trim(), key = normName(name), twin = rules.findIndex(rule => rule.normName === key);
+      const line = lines.find(candidate => candidate.toLowerCase().includes(name.toLowerCase())) ?? "";
+      const flags = twin >= 0 ? rules.splice(twin, 1)[0] : { counted: !line.includes("$"), isReturn: RETURN.test(line) };
+      return { docDate: dayOf(day, month, sentAt) ?? sentAt, name, normName: key, qty: row.qty!, unit: unitOf(row.unit ?? undefined, row.name), direction: row.direction ?? "OUT" as const, person: row.person?.trim() || null, counted: flags.counted, isReturn: flags.isReturn };
     });
     return { status: rows.some(row => !row.direction) ? "CHECK" : "OK", items };
   } catch {
@@ -131,31 +166,33 @@ export function monthList(first: string | null, open: string, current: string) {
 
 /** "🔍 Qidirish": by the normName rule ("dd 160" finds DD-160A and DD 160 A) in the name and Kim oldi / Kimga; the original text
  *  only for messages none of whose rows matched by name (else every row of a many-row message would match). */
-export function searchRows<T extends { name: string; normName: string; person: string | null; message: { id: string; text: string } }>(rows: T[], q?: string) {
+export function searchRows<T extends { name: string; normName: string; person: string | null; buyer?: string | null; message: { id: string; text: string } }>(rows: T[], q?: string) {
   const key = normName(q ?? "");
   if (!key) return rows;
   const has = (value: string | null) => !!value && normName(value).includes(key);
-  const own = (row: T) => row.normName.includes(key) || has(row.name) || has(row.person);
+  const own = (row: T) => row.normName.includes(key) || has(row.name) || has(row.person) || has(row.buyer ?? null);
   const named = new Set(rows.filter(own).map(row => row.message.id));
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
 
-type KirimRow = { kirimAt: Date | null; void?: boolean };
+type KirimRow = { kirimAt: Date | null; void?: boolean; counted?: boolean };
+/** Waits for "Kirim qildim": not void, not yet in, and a unit ("$" lines, oil, kompressorsiz never wait). */
+const isPending = (row: KirimRow) => !row.void && !row.kirimAt && row.counted !== false;
 /** "Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan" counts (void / deleted rows left out; Jami = done + pending). */
 export function kirimCounts(rows: KirimRow[]) {
-  const live = rows.filter(row => !row.void), done = live.filter(row => row.kirimAt).length;
-  return { all: live.length, done, pending: live.length - done };
+  const done = rows.filter(row => !row.void && row.kirimAt).length, pending = rows.filter(isPending).length;
+  return { all: done + pending, done, pending };
 }
 /** The rows of one ?status= button: done / pending (both without void rows), anything else = all. */
 export const byStatus = <T extends KirimRow>(rows: T[], status?: string) =>
-  status === "done" || status === "pending" ? rows.filter(row => !row.void && !!row.kirimAt === (status === "done")) : rows;
+  status === "done" ? rows.filter(row => !row.void && !!row.kirimAt) : status === "pending" ? rows.filter(isPending) : rows;
 
-type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
-/** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
+type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean; counted?: boolean };
+/** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first (not-a-unit rows left out). */
 export function summarize(rows: SummaryRow[], source: Source) {
   const totals = new Map<string, { normName: string; name: string; out: number; kirim: number; diff: number }>();
   for (const row of rows) {
-    if (row.source !== source || row.direction !== "OUT" || row.void) continue;
+    if (row.source !== source || row.direction !== "OUT" || row.void || row.counted === false) continue;
     const total = totals.get(row.normName) ?? { normName: row.normName, name: row.name, out: 0, kirim: 0, diff: 0 };
     total.out += Number(row.qty);
     if (row.kirimAt) total.kirim += Number(row.qty);
@@ -168,67 +205,15 @@ export function summarize(rows: SummaryRow[], source: Source) {
 type Db = Pick<PrismaClient, "siteSettings" | "sehMessage" | "sehItem" | "$transaction">;
 import { parsePrice } from "./price";
 export { parsePrice };
-/** "Kirim qildim" with its price (kirimSum = qty × price) / its undo (price and sum cleared too); pressing twice changes nothing;
+/** "Kirim qildim" with its price (kirimSum = qty × price) and optional buyer ("Kimga / izoh", ≤120) / its undo (price, sum and buyer
+ *  cleared too); pressing twice changes nothing;
  *  a missing or bad price saves nothing ({ count: 0 }). */
-export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown) {
-  if (!on) return db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } });
+export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown, rawBuyer?: unknown) {
+  if (!on) return db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null, buyer: null } });
   const price = parsePrice(rawPrice), item = price ? await db.sehItem.findUnique({ where: { id }, select: { qty: true } }) : null;
   const kirimSum = item && price ? Math.round(Number(item.qty) * price * 100) / 100 : null;
   if (!price || kirimSum === null || !(kirimSum < 1e12)) return { count: 0 };
-  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum } });
-}
-
-export type StatsKind = "all" | "AGREGAT" | "KOMPRESSOR";
-export type StatsPeriod = "month" | "prev" | "3m" | "year";
-/** Statistika period in Tashkent months: joriy oy / oldingi oy / 3 oy (this + 2 before) / yil; prev* = the equal span right before.
- *  `month` = the current Tashkent month (0–11) for the labels; `until` = min(to, now) for the daily chart; an unknown period means "month". */
-export function statsRange(raw: string | undefined, now = new Date()) {
-  const period: StatsPeriod = raw === "prev" || raw === "3m" || raw === "year" ? raw : "month";
-  const local = new Date(now.getTime() + TZ), year = local.getUTCFullYear(), month = local.getUTCMonth();
-  const at = (months: number) => new Date(Date.UTC(year, months, 1) - TZ); // Date.UTC rolls month -1 / 12 over the year
-  const [start, span] = { month: [month, 1], prev: [month - 1, 1], "3m": [month - 2, 3], year: [0, 12] }[period];
-  const to = at(start + span);
-  return { period, month, from: at(start), to, prevFrom: at(start - span), prevTo: at(start), until: new Date(Math.min(to.getTime(), now.getTime())) };
-}
-const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
-/** Statistika of one source (Seh and UCS never mix; deleted messages left out): kirim sums by kirimAt, the rest from OUT rows
- *  by docDate. Motors group by HP + G/Z whatever the brand; `kind` filters motors / other / top3 only. */
-export async function sehStats(db: Pick<PrismaClient, "sehItem">, { source, from, to, prevFrom, prevTo, kind = "all" }: { source: Source; from: Date; to: Date; prevFrom: Date; prevTo: Date; kind?: StatsKind }) {
-  const live = { source, direction: "OUT" as const, message: { void: false } };
-  const kirim = (gte: Date, lt: Date) => db.sehItem.aggregate({ where: { ...live, kirimAt: { gte, lt } }, _sum: { kirimSum: true } }).then(result => Number(result._sum.kirimSum ?? 0));
-  const [current, previous, rows, prices] = await Promise.all([
-    kirim(from, to), kirim(prevFrom, prevTo),
-    db.sehItem.findMany({ where: { ...live, docDate: { gte: from, lt: to } }, select: { normName: true, qty: true, docDate: true, kirimAt: true, motorHp: true, motorType: true, unitKind: true } }),
-    // shortcut: pending value = the average earlier kirim price of the same name (no price list matches these names); rows never priced add 0.
-    db.sehItem.groupBy({ by: ["normName"], where: { ...live, kirimPrice: { not: null } }, _avg: { kirimPrice: true } }),
-  ]);
-  const price = new Map(prices.map(row => [row.normName, Number(row._avg.kirimPrice)]));
-  const motors = new Map<number, { hp: number; G: number; Z: number }>(), daily = new Map<string, number>(), kinds = { AGREGAT: 0, KOMPRESSOR: 0, QISM: 0 };
-  let qty = 0, other = 0, pending = 0, value: number | null = null;
-  for (const row of rows) {
-    const amount = Number(row.qty), unitKind = (row.unitKind in kinds ? row.unitKind : "QISM") as UnitKind, day = new Date(row.docDate.getTime() + TZ).toISOString().slice(0, 10);
-    qty += amount;
-    kinds[unitKind] += amount;
-    daily.set(day, (daily.get(day) ?? 0) + amount);
-    if (!row.kirimAt) { pending++; if (price.has(row.normName)) value = (value ?? 0) + amount * price.get(row.normName)!; }
-    if (kind !== "all" && unitKind !== kind) continue;
-    if (unitKind !== "QISM" && row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z")) {
-      const bar = motors.get(row.motorHp) ?? { hp: row.motorHp, G: 0, Z: 0 };
-      bar[row.motorType] += amount;
-      motors.set(row.motorHp, bar);
-    } else if (unitKind !== "QISM") other += amount;
-  }
-  const bars = [...motors.values()].sort((a, b) => a.hp - b.hp).map(bar => ({ hp: bar.hp, G: round(bar.G), Z: round(bar.Z) }));
-  return {
-    kirimSum: { current: round(current, 2), previous: round(previous, 2), change: previous ? round((current - previous) / previous * 100, 1) : null },
-    out: { qty: round(qty), records: rows.length, names: new Set(rows.map(row => row.normName)).size },
-    pending: { count: pending, value: value === null ? null : round(value, 2) },
-    motors: bars,
-    other: round(other),
-    top3: bars.flatMap(bar => (["G", "Z"] as const).map(type => ({ hp: bar.hp, type, qty: bar[type] }))).filter(top => top.qty > 0).sort((a, b) => b.qty - a.qty || a.hp - b.hp).slice(0, 3),
-    daily: [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([day, total]) => ({ day, qty: round(total) })),
-    kinds: { AGREGAT: round(kinds.AGREGAT), KOMPRESSOR: round(kinds.KOMPRESSOR), QISM: round(kinds.QISM) },
-  };
+  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum, buyer: String(rawBuyer ?? "").trim().slice(0, 120).trim() || null } });
 }
 
 type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
@@ -257,13 +242,15 @@ export function createSehBot(deps: {
     if (!deps.tg || !owner) return;
     await deps.tg("sendMessage", { chat_id: owner, text, link_preview_options: { is_disabled: true } }).catch(error => console.error("Seh bot notice failed", { message: (error as TgError).message }));
   }
-  async function save(source: Source, message: TgMessage, edited: boolean): Promise<"duplicate" | Parsed["status"]> {
-    const chatId = String(message.chat.id), key = { chatId_tgMessageId: { chatId, tgMessageId: message.message_id } };
+  /** historical: an imported old message — its new rows count as already in (kirimAt = sentAt, nobody, no price). */
+  async function save(source: Source, message: TgMessage, edited: boolean, historical = false): Promise<"duplicate" | Parsed["status"]> {
+    const chatId = String(message.chat.id), key = { chatId_tgMessageId: { chatId, tgMessageId: BigInt(message.message_id) } };
     const existing = await db.sehMessage.findUnique({ where: key, include: { items: true } });
     if (existing && !edited) return "duplicate"; // a redelivered update / an imported one
     const sentAt = new Date(message.date * 1000);
     // Voice, photos, stickers, service messages: kept for the record, never read.
-    const parsed = message.text?.trim() ? await parseMessage(message.text, sentAt, deps.analyze) : { status: "SKIP" as const, items: [] };
+    // UCS has its own sections and model lines (lib/seh-kirim/ucs.ts); the AI reads only the Seh group.
+    const parsed = !message.text?.trim() ? { status: "SKIP" as const, items: [] } : source === "UCS" ? parseUcs(message.text, sentAt) : await parseMessage(message.text, sentAt, deps.analyze);
     const fields = { text: message.text ?? message.caption ?? "[matnsiz xabar]", parseStatus: parsed.status, editedAt: message.edit_date ? new Date(message.edit_date * 1000) : null };
     // An edit finds each row's previous version (same name and quantity, same name, else the same place):
     // its kirim mark stays while the quantity is the same, and a name fixed by hand (manualEdited) is kept.
@@ -275,11 +262,11 @@ export function createSehBot(deps: {
       const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
       if (prev?.kirimAt && !same) dropped.push(prev);
       const row = { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}) };
-      return { ...row, ...classifyUnit(row.name), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null };
+      return { ...row, ...rowFields(source, row), source, historical: historical || (same ? prev.historical : false), kirimAt: historical ? sentAt : same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null, buyer: same ? prev.buyer : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
     if (!existing) {
-      try { await db.sehMessage.create({ data: { source, chatId, tgMessageId: message.message_id, author, sentAt, ...fields, items: { create: items } } }); }
+      try { await db.sehMessage.create({ data: { source, chatId, tgMessageId: BigInt(message.message_id), author, sentAt, ...fields, items: { create: items } } }); }
       catch (error) { if ((error as { code?: string })?.code !== "P2002") throw error; return edited ? save(source, message, true) : "duplicate"; }
       return parsed.status;
     }
@@ -317,15 +304,15 @@ export function createSehBot(deps: {
   }
 
   /** "Telegram tarixini yuklash": [{ source, tgMessageId, author, sentAt, text }] through the webhook's own save, 8 at a time.
-   *  Stored under the group's chat ID, so a later edited_message of the same message updates it. */
-  async function importHistory(entries: unknown) {
+   *  Stored under the group's chat ID, so a later edited_message of the same message updates it; historical → already kirim. */
+  async function importHistory(entries: unknown, historical = false) {
     const result = { added: 0, duplicate: 0, check: 0, invalid: 0 }, { seh, ucs } = await chats();
     const list = Array.isArray(entries) ? entries as Array<Record<string, unknown>> : [];
     if (seh === ucs) return { ...result, invalid: list.length }; // the two sources would share one chat ID
     for (let start = 0; start < list.length; start += 8) await Promise.all(list.slice(start, start + 8).map(async entry => {
       const sentAt = Date.parse(String(entry?.sentAt)), id = Number(entry?.tgMessageId);
-      if ((entry?.source !== "SEH" && entry?.source !== "UCS") || !Number.isInteger(id) || id <= 0 || !Number.isFinite(sentAt) || typeof entry.text !== "string") { result.invalid++; return; }
-      const status = await save(entry.source, { message_id: id, date: Math.floor(sentAt / 1000), chat: { id: Number(entry.source === "SEH" ? seh : ucs) }, from: { first_name: typeof entry.author === "string" ? entry.author.slice(0, 100) : undefined }, text: entry.text.slice(0, 4000) }, false);
+      if ((entry?.source !== "SEH" && entry?.source !== "UCS") || !Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(sentAt) || typeof entry.text !== "string") { result.invalid++; return; }
+      const status = await save(entry.source, { message_id: id, date: Math.floor(sentAt / 1000), chat: { id: Number(entry.source === "SEH" ? seh : ucs) }, from: { first_name: typeof entry.author === "string" ? entry.author.slice(0, 100) : undefined }, text: entry.text.slice(0, 4000) }, false, historical);
       if (status === "duplicate") result.duplicate++; else { result.added++; if (status === "CHECK") result.check++; }
     }));
     if (!Array.isArray(entries)) result.invalid++;
@@ -349,7 +336,7 @@ export function createSehBot(deps: {
       if (Date.now() - started > budgetMs) break;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          const copy = await deps.tg("forwardMessage", { chat_id: owner, from_chat_id: message.chatId, message_id: message.tgMessageId, disable_notification: true }) as { message_id: number };
+          const copy = await deps.tg("forwardMessage", { chat_id: owner, from_chat_id: message.chatId, message_id: Number(message.tgMessageId), disable_notification: true }) as { message_id: number };
           await deps.tg("deleteMessage", { chat_id: owner, message_id: copy.message_id }).catch(() => undefined);
         } catch (error) {
           const { message: description = "", retryAfter } = error as TgError;
@@ -368,18 +355,34 @@ export function createSehBot(deps: {
   }
 
   /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
-   *  kept, no notice — the text is the same), then every row's normName and classifyUnit fields are recomputed from its name. */
-  async function renormalize() {
-    const checks = await db.sehMessage.findMany({ where: { parseStatus: "CHECK", void: false }, select: { source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true } });
-    for (const message of checks) await save(message.source, { message_id: message.tgMessageId, date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
-    let renamed = 0;
-    for (const item of await db.sehItem.findMany({ select: { id: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true } })) {
-      const next = { normName: normName(item.name), ...classifyUnit(item.name) };
-      if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
-      await db.sehItem.update({ where: { id: item.id }, data: next });
-      renamed++;
+   *  kept, no notice — the text is the same), then every row's normName and rowFields are recomputed: from its name, and the
+   *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message.
+   *  Pages of 200 messages by id; past the time budget it stops (done: false) and pressing again carries on (rows already right are skipped). */
+  async function renormalize(budgetMs = 240_000, pageSize = 200) {
+    const started = Date.now(), result = { reparsed: 0, renamed: 0, done: false };
+    for (let cursor: string | undefined; ;) {
+      const page = await db.sehMessage.findMany({ where: cursor ? { id: { gt: cursor } } : {}, orderBy: { id: "asc" }, take: pageSize, select: { id: true, source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true, parseStatus: true, void: true } });
+      if (!page.length) return { ...result, done: true };
+      for (const message of page) {
+        if (Date.now() - started > budgetMs) return result;
+        if (message.parseStatus !== "CHECK" || message.void) continue;
+        await save(message.source, { message_id: Number(message.tgMessageId), date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
+        result.reparsed++;
+      }
+      if (Date.now() - started > budgetMs) return result;
+      const messages = new Map(page.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
+      for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
+        const message = messages.get(item.messageId), key = normName(item.name);
+        if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
+        // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
+        const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
+        const next = { normName: key, ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
+        if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
+        await db.sehItem.update({ where: { id: item.id }, data: next });
+        result.renamed++;
+      }
+      cursor = page[page.length - 1].id;
     }
-    return { reparsed: checks.length, renamed };
   }
 
   return { receive, importHistory, checkDeleted, renormalize };
