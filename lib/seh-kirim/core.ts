@@ -166,11 +166,11 @@ export function monthList(first: string | null, open: string, current: string) {
 
 /** "🔍 Qidirish": by the normName rule ("dd 160" finds DD-160A and DD 160 A) in the name and Kim oldi / Kimga; the original text
  *  only for messages none of whose rows matched by name (else every row of a many-row message would match). */
-export function searchRows<T extends { name: string; normName: string; person: string | null; message: { id: string; text: string } }>(rows: T[], q?: string) {
+export function searchRows<T extends { name: string; normName: string; person: string | null; buyer?: string | null; message: { id: string; text: string } }>(rows: T[], q?: string) {
   const key = normName(q ?? "");
   if (!key) return rows;
   const has = (value: string | null) => !!value && normName(value).includes(key);
-  const own = (row: T) => row.normName.includes(key) || has(row.name) || has(row.person);
+  const own = (row: T) => row.normName.includes(key) || has(row.name) || has(row.person) || has(row.buyer ?? null);
   const named = new Set(rows.filter(own).map(row => row.message.id));
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
@@ -205,14 +205,15 @@ export function summarize(rows: SummaryRow[], source: Source) {
 type Db = Pick<PrismaClient, "siteSettings" | "sehMessage" | "sehItem" | "$transaction">;
 import { parsePrice } from "./price";
 export { parsePrice };
-/** "Kirim qildim" with its price (kirimSum = qty × price) / its undo (price and sum cleared too); pressing twice changes nothing;
+/** "Kirim qildim" with its price (kirimSum = qty × price) and optional buyer ("Kimga / izoh", ≤120) / its undo (price, sum and buyer
+ *  cleared too); pressing twice changes nothing;
  *  a missing or bad price saves nothing ({ count: 0 }). */
-export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown) {
-  if (!on) return db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } });
+export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown, rawBuyer?: unknown) {
+  if (!on) return db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null, buyer: null } });
   const price = parsePrice(rawPrice), item = price ? await db.sehItem.findUnique({ where: { id }, select: { qty: true } }) : null;
   const kirimSum = item && price ? Math.round(Number(item.qty) * price * 100) / 100 : null;
   if (!price || kirimSum === null || !(kirimSum < 1e12)) return { count: 0 };
-  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum } });
+  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum, buyer: String(rawBuyer ?? "").trim().slice(0, 120).trim() || null } });
 }
 
 type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
@@ -261,7 +262,7 @@ export function createSehBot(deps: {
       const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
       if (prev?.kirimAt && !same) dropped.push(prev);
       const row = { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}) };
-      return { ...row, ...rowFields(source, row), source, historical: historical || (same ? prev.historical : false), kirimAt: historical ? sentAt : same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null };
+      return { ...row, ...rowFields(source, row), source, historical: historical || (same ? prev.historical : false), kirimAt: historical ? sentAt : same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null, buyer: same ? prev.buyer : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
     if (!existing) {

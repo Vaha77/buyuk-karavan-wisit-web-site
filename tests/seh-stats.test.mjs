@@ -55,6 +55,14 @@ test("Seh motors: returns subtract, parts out, HP then G/Z, TOP-3 per month, kin
   assert.deepEqual([kompressor.total, kompressor.bitzer[0].total], [1, 2]);
 });
 
+test("Kimga ko‘p sotildi: TOP-5 by qty then $, case merged, no-buyer rows skipped", () => {
+  const rows = [["Anvar", 2, 200], ["anvar", 1, 100], ["Bek", 3, 90], ["C", 1, 5], ["D", 1, 4], ["E", 1, 3], ["F", 1, 2], [null, 9, 900], ["", 9, 900]]
+    .map(([buyer, qty, sum]) => row("2026-12", qty, { buyer, sum }));
+  assert.deepEqual(stats.topBuyers(rows), [{ buyer: "Anvar", qty: 3, sum: 300 }, { buyer: "Bek", qty: 3, sum: 90 }, { buyer: "C", qty: 1, sum: 5 }, { buyer: "D", qty: 1, sum: 4 }, { buyer: "E", qty: 1, sum: 3 }]);
+  assert.deepEqual(stats.topBuyers([row("2026-12", 1)]), []);
+  assert.deepEqual(stats.toStatRows([{ ...base, docDate: new Date("2026-12-01T00:00:00Z"), qty: "2", isReturn: false, buyer: "Anvar", kirimSum: "12.5" }])[0].sum, 12.5);
+});
+
 test("UCS: families, A/T merged (variant filter), kimga, other, UCS'ga kelgan", () => {
   const months = ["2026-11", "2026-12"];
   const ucs = (month, qty, family, size, variant, party) => row(month, qty, { family, modelSize: size, modelVariant: variant, party });

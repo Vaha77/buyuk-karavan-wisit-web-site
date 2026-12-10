@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
-import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
+import { getBuyerNames, getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
 import { StatCounter } from "@/components/ui/aurora";
 import { connectBotAction, editItemAction, linkOwnerAction, renormalizeAction, saveChatsAction, voidMessageAction } from "./actions";
@@ -31,7 +31,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const search = await searchParams;
   const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
   const month = sehMonth(search.month), stat = search.view === "stat";
-  const [all, settings, first] = await Promise.all([stat ? [] : getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
+  const [all, buyers, settings, first] = await Promise.all([stat ? [] : getSehRows(source, month), stat ? [] : getBuyerNames(), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
   const query = (patch: Partial<Search> & { status?: string }) => {
     const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, q: search.q, status, name: search.name, view: search.view, period: search.period, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
@@ -78,7 +78,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {search.name && <p className="sk-filter">Filtr: <b>{totals.find(total => total.normName === search.name)?.name ?? search.name}</b> <Link href={query({ name: undefined, status: undefined })}>✕ olib tashlash</Link></p>}
 
     <div className="sk-wrap"><table className="sk-table sk-list">
-      <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th>Narx (1 dona)</th><th className="r">Summa</th><th className="c">Kirim</th></tr></thead>
+      <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th>Narx (1 dona)</th><th>Kimga / izoh</th><th className="r">Summa</th><th className="c">Kirim</th></tr></thead>
       <tbody>
         {shown.map(row => <tr key={row.id} className={row.void ? "void" : row.kirimAt ? "ok" : "no row-pending"}>
           <td data-label="Sana">{ddmm(row.docDate)} {time(row.message.sentAt)}</td>
@@ -93,12 +93,13 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           </td>
           <td data-label="Soni" className="c">{qty(row.qty, row.unit)}</td>
           <td data-label={tab.who}>{row.person ?? "—"}</td>
-          {row.void ? <><td data-label="Narx (1 dona)">—</td><td data-label="Summa" className="r">—</td><td data-label="Kirim" className="c"><span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span></td></>
-            : <KirimForm id={row.id} name={row.name} qty={row.qty} price={row.kirimPrice} sum={row.kirimSum} done={row.kirimAt ? `✓ ${ddmm(row.kirimAt)}` : null} title={row.kirimAt ? `${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish` : undefined}/>}
+          {row.void ? <><td data-label="Narx (1 dona)">—</td><td data-label="Kimga / izoh">—</td><td data-label="Summa" className="r">—</td><td data-label="Kirim" className="c"><span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span></td></>
+            : <KirimForm id={row.id} name={row.name} qty={row.qty} price={row.kirimPrice} sum={row.kirimSum} buyer={row.buyer} done={row.kirimAt ? `✓ ${ddmm(row.kirimAt)}` : null} title={row.kirimAt ? `${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish` : undefined}/>}
         </tr>)}
-        {!shown.length && <tr><td colSpan={7} className="sk-empty">Bu oyda yozuv yo‘q.</td></tr>}
+        {!shown.length && <tr><td colSpan={8} className="sk-empty">Bu oyda yozuv yo‘q.</td></tr>}
       </tbody>
     </table></div>
+    <datalist id="sk-buyers">{buyers.map(name => <option key={name} value={name}/>)}</datalist>
     </div>
 
     <section className="sk-sum sk-panel">

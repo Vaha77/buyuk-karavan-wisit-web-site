@@ -11,10 +11,10 @@ import { sehBot, sehSecret, sehTg } from "@/lib/seh-kirim/bot";
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const done = () => revalidatePath("/admin/seh-kirim");
 
-/** "Kirim qildim" (on=1, with `price` USD per unit > 0 — else nothing is saved) / its undo (on=0). */
+/** "Kirim qildim" (on=1, with `price` USD per unit > 0 — else nothing is saved — and an optional `buyer`) / its undo (on=0). */
 export async function toggleKirimAction(form: FormData) {
   const user = await requireRole("SUPER_ADMIN");
-  await setKirim(getDb(), text(form, "id"), user.id, text(form, "on") === "1", text(form, "price"));
+  await setKirim(getDb(), text(form, "id"), user.id, text(form, "on") === "1", text(form, "price"), text(form, "buyer"));
   done();
 }
 
@@ -26,7 +26,7 @@ export async function editItemAction(form: FormData) {
   if (!item || !name || !(qty > 0 && qty < 1e9)) return;
   const changed = Number(item.qty) !== qty;
   await getDb().$transaction([
-    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), ...rowFields(item.source, { ...item, name, counted: countedName(name) }), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } : {}) } }),
+    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), ...rowFields(item.source, { ...item, name, counted: countedName(name) }), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null, buyer: null } : {}) } }),
     getDb().sehMessage.update({ where: { id: item.messageId }, data: { parseStatus: "OK" } }),
   ]);
   done();

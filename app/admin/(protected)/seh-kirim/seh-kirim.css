@@ -42,8 +42,8 @@
 .sk-table a{color:var(--tx)}
 .seh-page .c{text-align:center}.seh-page .r{text-align:right}.seh-page .red{color:var(--red);font-weight:700}
 /* "Nomi" takes the room; Sana / Soni / Kirim stay narrow. */
-.sk-list th:nth-child(1),.sk-list th:nth-child(3),.sk-list th:nth-child(5),.sk-list th:nth-child(6),.sk-list th:nth-child(7){width:1%;white-space:nowrap}
-.sk-list td:nth-child(1),.sk-list td:nth-child(3),.sk-list td:nth-child(6){white-space:nowrap}
+.sk-list th:nth-child(1),.sk-list th:nth-child(3),.sk-list th:nth-child(5),.sk-list th:nth-child(7),.sk-list th:nth-child(8){width:1%;white-space:nowrap}
+.sk-list td:nth-child(1),.sk-list td:nth-child(3),.sk-list td:nth-child(7){white-space:nowrap}
 .sk-list td:nth-child(1){color:var(--mut)}
 .sk-name{font-weight:700}
 .sk-list tr.void td{color:var(--dim);text-decoration:line-through}.sk-list tr.void details{text-decoration:none}
@@ -55,6 +55,9 @@
 .sk-price input{flex:1;width:100%;min-width:0;border:0;background:none;padding:7px 0;color:var(--tx);font-size:14px;box-shadow:none;-moz-appearance:textfield;appearance:textfield}
 .sk-price input:focus-visible{outline:0;box-shadow:none}
 .sk-price input::-webkit-inner-spin-button,.sk-price input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sk-buyer{color:var(--mut)}
+.sk-buyer-in{width:170px;max-width:100%;padding:7px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:14px}
+.sk-buyer-in:focus-visible{outline:0;border-color:var(--lime);box-shadow:0 0 0 3px rgba(215,243,74,.18)}
 .sk-money{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sk-done{padding:4px;border:0;background:none;color:var(--limeTx);font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
 .sk-done:hover{text-decoration:underline}.sk-done:disabled{cursor:progress}

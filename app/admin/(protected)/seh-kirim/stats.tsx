@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { getDb } from "@/lib/db";
 import type { Source } from "@/lib/seh-kirim/core";
-import { change, FAMILIES, FAMILY_LABEL, loadStats, monthLabel, sehMotorStats, statsPeriod, ucsStats, type Line, type StatsKind } from "@/lib/seh-kirim/stats";
+import { change, FAMILIES, FAMILY_LABEL, loadStats, monthLabel, sehMotorStats, statsPeriod, topBuyers, ucsStats, type Line, type StatsKind } from "@/lib/seh-kirim/stats";
 import { formatCount, StatCounter } from "@/components/ui/aurora";
 import { StatsMotion } from "./stats-charts";
 import "./stats.css";
@@ -43,6 +43,7 @@ export async function SehStats({ source, period, query = {} }: { source: Source;
     <p className="st-span">{monthLabel(months[0])}{months.length > 1 ? ` – ${monthLabel(months.at(-1)!)}` : ""} · {months.length} oy</p>
     {source === "SEH" ? <SehView rows={rows} prev={range.prevFrom ? prev : null} prevMonths={range.prevMonths} months={months} kind={kind} href={href}/>
       : <UcsView rows={rows} months={months} variant={variant} href={href}/>}
+    <Buyers rows={rows}/>
     <StatsMotion key={`${source}-${range.period}-${months[0]}-${months.length}-${kind}-${variant}`}/>
   </section>;
 }
@@ -135,6 +136,18 @@ function UcsView({ rows, months, variant, href }: { rows: Rows; months: string[]
       {ucs.came.length ? <Heatmap lines={ucs.came} months={months} label="Nomi"/> : <p className="st-empty">Bu davrda UCS’ga hech narsa ketmagan</p>}
     </div>
   </>;
+}
+
+/** "Kimga ko‘p sotildi": TOP-5 buyers of the period (qty, $ of their kirim). */
+function Buyers({ rows }: { rows: Rows }) {
+  const top = topBuyers(rows);
+  return <div className="st-card" data-card>
+    <header><h2>Kimga ko‘p sotildi</h2></header>
+    {top.length ? <div className="st-scroll"><table className="st-table">
+      <thead><tr><th>Kimga</th><th className="r">Soni</th><th className="r">Summa</th></tr></thead>
+      <tbody>{top.map(item => <tr key={item.buyer}><td>{item.buyer}</td><td className="r"><b>{formatCount(item.qty)}</b> ta</td><td className="r">${formatCount(item.sum)}</td></tr>)}</tbody>
+    </table></div> : <p className="st-empty">Bu davrda mijoz yozilmagan</p>}
+  </div>;
 }
 
 /** Name × month table; the cell's lime gets stronger with the count; wide ones scroll inside the card (first column sticks). */

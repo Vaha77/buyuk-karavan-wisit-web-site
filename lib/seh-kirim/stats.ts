@@ -44,12 +44,12 @@ function span(period: StatsPeriod, start: number, end: number, current: number) 
     first: keyOf(start) as string | null, last: keyOf(Math.max(start, Math.min(end, current))), prevMonths: monthsBetween(keyOf(start - size), keyOf(start - 1)) };
 }
 
-/** One SehItem as the stats need it: qty signed (a return subtracts), month in Tashkent. */
-export type StatRow = { month: string; name: string; normName: string; qty: number; direction: string; motorHp: number | null; motorType: string | null; unitKind: string; family: string | null; modelSize: number | null; modelVariant: string | null; party: string | null };
-type DbRow = Omit<StatRow, "month" | "qty"> & { docDate: Date; qty: unknown; isReturn: boolean };
-export const toStatRows = (rows: DbRow[]): StatRow[] => rows.map(({ docDate, isReturn, qty, ...row }) => ({ ...row, month: monthOf(docDate), qty: (isReturn ? -1 : 1) * Number(qty) }));
+/** One SehItem as the stats need it: qty signed (a return subtracts), month in Tashkent; buyer / sum ($) from "Kirim qildim". */
+export type StatRow = { month: string; name: string; normName: string; qty: number; direction: string; motorHp: number | null; motorType: string | null; unitKind: string; family: string | null; modelSize: number | null; modelVariant: string | null; party: string | null; buyer?: string | null; sum?: number };
+type DbRow = Omit<StatRow, "month" | "qty" | "sum"> & { docDate: Date; qty: unknown; isReturn: boolean; kirimSum?: unknown };
+export const toStatRows = (rows: DbRow[]): StatRow[] => rows.map(({ docDate, isReturn, qty, kirimSum, ...row }) => ({ ...row, month: monthOf(docDate), qty: (isReturn ? -1 : 1) * Number(qty), sum: Number(kirimSum ?? 0) }));
 
-const SELECT = { docDate: true, name: true, normName: true, qty: true, isReturn: true, direction: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, party: true } as const;
+const SELECT = { docDate: true, name: true, normName: true, qty: true, isReturn: true, direction: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, party: true, buyer: true, kirimSum: true } as const;
 /** The tab's rows of the period (+ the previous span): counted only, void messages out. Seh: what left the seh (OUT) and the
  *  returns ("…dan qaytarib oldim", stored IN) as minus OUT; a plain IN ("akadan oldim") is a kirim to the seh, not in the stats. */
 export async function loadStats(db: Pick<PrismaClient, "sehItem">, source: Source, range: StatsRange) {
@@ -82,6 +82,17 @@ const sum = (lines: Line[], months: string[]): Line => ({ key: "JAMI", label: "J
 const pick = (lines: Line[], key: string, months: string[]) => lines.find(line => line.key === key) ?? { key, label: key, cells: months.map(() => 0), total: 0 };
 /** The 3 biggest lines of every month (ties: the line order). */
 export const monthTop = (lines: Line[], months: string[]) => months.map((month, at) => ({ month, top: lines.map(line => ({ label: line.label, qty: line.cells[at] })).filter(item => item.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, 3) }));
+/** "Kimga ko‘p sotildi": the 5 biggest buyers by qty (then $), one line per name whatever the case; rows without a buyer left out. */
+export function topBuyers(rows: StatRow[]) {
+  const buyers = new Map<string, { buyer: string; qty: number; sum: number }>();
+  for (const row of rows) {
+    if (!row.buyer) continue;
+    const key = row.buyer.toLowerCase(), item = buyers.get(key) ?? { buyer: row.buyer, qty: 0, sum: 0 };
+    item.qty += row.qty; item.sum += row.sum ?? 0; buyers.set(key, item);
+  }
+  return [...buyers.values()].map(item => ({ ...item, qty: round(item.qty), sum: Math.round(item.sum * 100) / 100 }))
+    .sort((a, b) => b.qty - a.qty || b.sum - a.sum || a.buyer.localeCompare(b.buyer)).slice(0, 5);
+}
 export const change = (current: number, previous: number) => previous ? Math.round((current - previous) / previous * 1000) / 10 : null;
 
 export type StatsKind = "all" | "AGREGAT" | "KOMPRESSOR";

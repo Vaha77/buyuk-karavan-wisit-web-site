@@ -21,3 +21,12 @@ export async function getSehRows(source: Source, month: { from: Date; to: Date }
   });
   return rows.map(row => ({ ...row, qty: Number(row.qty), kirimPrice: row.kirimPrice === null ? null : Number(row.kirimPrice), kirimSum: row.kirimSum === null ? null : Number(row.kirimSum), void: row.message.void }));
 }
+
+/** "Kimga / izoh" suggestions: the last 200 distinct buyers, then the active Doimiy mijozlar. */
+export async function getBuyerNames() {
+  const [buyers, customers] = await Promise.all([
+    getDb().sehItem.findMany({ where: { buyer: { not: null } }, distinct: ["buyer"], orderBy: { kirimAt: "desc" }, take: 200, select: { buyer: true } }),
+    getDb().regularCustomer.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } }),
+  ]);
+  return [...new Set([...buyers.map(row => row.buyer!), ...customers.map(customer => customer.name)])];
+}

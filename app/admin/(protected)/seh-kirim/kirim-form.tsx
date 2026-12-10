@@ -16,9 +16,9 @@ function toast(text: string) {
 /** "$1 450.00"; no value → "—". */
 const usd = (value: number | null) => value === null ? "—" : `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, " ")}`;
 
-/** The row's Narx / Summa / Kirim cells: a $ price (Summa = qty × price, live), "Kirim qildim" / "✓ dd.mm" (click = undo).
+/** The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (click = undo).
  *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ shows at once; the counts follow on revalidation. */
-export function KirimForm({ id, name, qty, price: saved, sum, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; done: string | null; title?: string }) {
+export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; buyer: string | null; done: string | null; title?: string }) {
   const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
   const [price, setPrice] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
   const live = typed === null ? null : Math.round(qty * typed * 100) / 100;
@@ -34,15 +34,20 @@ export function KirimForm({ id, name, qty, price: saved, sum, done, title }: { i
       const row = form.current?.closest("tr");
       if (kirim && row && !reducedMotion()) gsap.fromTo(row, { backgroundColor: "rgba(215,243,74,.25)" }, { backgroundColor: "rgba(215,243,74,0)", duration: 1.2, ease: "power2.out", clearProps: "backgroundColor" });
       await toggleKirimAction(data);
-      if (kirim) toast(`${name} — ${qty} ta × ${usd(typed)} = ${usd(live)}`);
+      const who = String(data.get("buyer") ?? "").trim();
+      if (kirim) toast(`${name} — ${qty} ta × ${usd(typed)} = ${usd(live)}${who ? ` · ${who}` : ""}`);
     });
   };
   const formId = `kirim-${id}`;
-  // The price input sits in its own cell and joins the form through form={formId} (Enter submits it too).
+  // The price and buyer inputs sit in their own cells and join the form through form={formId} (Enter submits it too).
   return <>
     <td data-label="Narx (1 dona)">
       {on ? <span className="sk-money">{usd(saved ?? typed)}</span>
         : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="text" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
+    </td>
+    <td data-label="Kimga / izoh">
+      {on ? <span className="sk-buyer">{buyer ?? ""}</span>
+        : <input name="buyer" type="text" className="sk-buyer-in" list="sk-buyers" maxLength={120} placeholder="Mijoz ismi yoki izoh" aria-label={`${name} — kimga / izoh`} form={formId}/>}
     </td>
     <td data-label="Summa" className="r sk-money">{usd(on ? sum ?? live : live)}</td>
     <td data-label="Kirim" className="c">

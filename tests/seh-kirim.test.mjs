@@ -375,10 +375,32 @@ test("kirim with a price: 0 / empty / text → nothing saved; 1450 × 1 → sum 
   await send("Br+15g havoli agrigat = 1ta\nImperial 10G E uzi = 3ta\nTohir aka oldi", true);
   assert.deepEqual(items.map(item => [item.qty, item.kirimAt, item.kirimPrice, item.kirimSum]), [[1, null, null, null], [3, null, null, null]]);
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
-  assert.match(actions, /setKirim\(getDb\(\), text\(form, "id"\), user\.id, text\(form, "on"\) === "1", text\(form, "price"\)\)/);
+  assert.match(actions, /setKirim\(getDb\(\), text\(form, "id"\), user\.id, text\(form, "on"\) === "1", text\(form, "price"\), text\(form, "buyer"\)\)/);
   assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="price" type="text" inputMode="decimal"/);
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx");
   assert.match(page, /query\(\{ view: "stat" \}\)[\s\S]*\{stat \? <>[\s\S]*<SehStats source=\{source\} period=\{search\.period \?\? "month"\} query=\{\{ src: tabKey, view: "stat"/);
+});
+
+
+test("kirim with a buyer: saved trimmed (≤120), empty → null, undo / a qty edit clear it, q finds it, kept on a same-qty edit", async () => {
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 91, date: 1_795_000_000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, text } });
+  await send("Br+15g havoli agrigat = 1ta\nImperial 10G E uzi = 2ta\nTohir aka oldi");
+  const [a, b] = items;
+  await core.setKirim(db, a.id, "boss", true, "100", "  Anvar Qo‘qon  ");
+  await core.setKirim(db, b.id, "boss", true, "50", "   ");
+  assert.deepEqual([a.buyer, a.kirimSum, b.buyer, b.kirimSum], ["Anvar Qo‘qon", 100, null, 100]);
+  const rows = items.map(item => ({ ...item, message: { id: item.messageId, text: "" } }));
+  assert.deepEqual(core.searchRows(rows, "anvar").map(item => item.id), [a.id]);
+  await send("Br+15g havoli agrigat = 1ta\nImperial 10G E uzi = 3ta\nTohir aka oldi", true); // same qty keeps, a new qty drops
+  assert.deepEqual(items.map(item => item.buyer), ["Anvar Qo‘qon", null]);
+  await core.setKirim(db, items[0].id, "boss", false);
+  assert.deepEqual([items[0].kirimAt, items[0].buyer], [null, null]);
+  await core.setKirim(db, items[0].id, "boss", true, "1", "x".repeat(300));
+  assert.equal(items[0].buyer.length, 120);
+  assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /kirimPrice: null, kirimSum: null, buyer: null \} : \{\}\)/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="buyer" type="text"[^>]*list="sk-buyers" maxLength=\{120\}/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /header: "Kimga \/ izoh", key: "buyer"/);
 });
 
 

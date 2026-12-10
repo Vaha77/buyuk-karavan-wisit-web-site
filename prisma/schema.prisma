@@ -2331,6 +2331,8 @@ model SehItem {
   // "Kirim qildim" with a price: USD per unit and qty × price (stored), both cleared with the kirim mark.
   kirimPrice Decimal?    @db.Decimal(14, 2)
   kirimSum   Decimal?    @db.Decimal(14, 2)
+  // "Kimga sotildi / izoh" typed with the price; cleared with the kirim mark.
+  buyer      String?     @db.VarChar(120)
   // From the name (classifyUnit in lib/seh-kirim/core.ts): "Br+20g havoli agrigat" → 20, G, AGREGAT.
   motorHp   Int?
   motorType String?      @db.VarChar(1)
