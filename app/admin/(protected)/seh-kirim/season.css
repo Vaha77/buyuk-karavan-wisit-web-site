@@ -8,7 +8,7 @@
 .sk-stats .ss-name{background:none;font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
 .sk-stats .ss-name.g{color:var(--limeTx)}.sk-stats .ss-name.z{color:var(--blue)}
 .ss-bars{display:block;width:100%;height:auto;margin:8px 0}
-.ss-bars text{text-anchor:middle;font-size:8px;fill:var(--dim)}
+.ss-bars text{text-anchor:middle;font-size:10px;fill:var(--dim)}
 .ss-card footer{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mut)}.ss-card footer b{color:var(--tx)}
 .ss-all{justify-self:center}
 .ss-other h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mut)}

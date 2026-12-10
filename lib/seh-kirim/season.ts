@@ -9,12 +9,14 @@ export type SeasonMotor = { key: string; type: "G" | "Z"; cells: number[][]; yea
 /** `rows` = loadStats(…"all") of the SEH tab (returns already minus). years = the first year of the data … the current one;
  *  cells[year][month]; top season / month = the biggest monthly average, each month over the years the data covers it. */
 export function seasonStats(all: StatRow[], now: Date, kind: StatsKind = "all") {
-  const rows = all.filter(row => row.direction === "OUT" && row.unitKind !== "QISM" && (kind === "all" || row.unitKind === kind));
-  const last = Number(monthOf(now).slice(0, 4)), first = Math.min(last, ...rows.map(row => Number(row.month.slice(0, 4))));
+  const end = monthOf(now), last = Number(end.slice(0, 4));
+  // A mistyped future date must not break the page: rows after this month are left out.
+  const rows = all.filter(row => row.direction === "OUT" && row.unitKind !== "QISM" && (kind === "all" || row.unitKind === kind) && row.month <= end);
+  const first = rows.reduce((min, row) => Math.min(min, Number(row.month.slice(0, 4))), last);
   const years = Array.from({ length: last - first + 1 }, (_, at) => first + at), map = new Map<string, number[][]>();
   // Months before the data starts (or after this month) are not zeros: they are left out of the averages.
-  const start = rows.reduce((min, row) => row.month < min ? row.month : min, monthOf(now)), end = monthOf(now);
-  const covered = Array.from({ length: 12 }, (_, month) => Math.max(1, years.filter(year => { const key = `${year}-${String(month + 1).padStart(2, "0")}`; return key >= start && key <= end; }).length));
+  const start = rows.reduce((min, row) => row.month < min ? row.month : min, end);
+  const covered = Array.from({ length: 12 }, (_, month) => Math.max(1, years.filter(year => { const key = `${year}-${String(month + 1).padStart(2, "0")}`; return key >= start && key < end; }).length)); // the current month is not over yet
   for (const row of rows.filter(isMotor)) {
     const key = `${row.motorHp}${row.motorType}`, cells = map.get(key) ?? years.map(() => Array<number>(12).fill(0));
     cells[Number(row.month.slice(0, 4)) - first][Number(row.month.slice(5)) - 1] += row.qty;
@@ -26,9 +28,9 @@ export function seasonStats(all: StatRow[], now: Date, kind: StatsKind = "all") 
     const score = (season: (typeof SEASONS)[number]) => season[2].reduce<number>((a, month) => a + avg[month], 0);
     return { key, type: key.slice(-1) as "G" | "Z", cells, yearTotals, total: round(yearTotals.reduce((a, b) => a + b, 0)),
       season: SEASONS.reduce((best, season) => score(season) > score(best) ? season : best), month: avg.indexOf(Math.max(...avg)) };
-  }).sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
+  }).filter(motor => motor.total > 0).sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
   // Bitzer and the like (no HP or no G/Z): one list, name — total.
   const other = new Map<string, { name: string; total: number }>();
   for (const row of rows.filter(row => !isMotor(row))) { const item = other.get(row.normName) ?? { name: row.name, total: 0 }; item.total += row.qty; other.set(row.normName, item); }
-  return { years, motors, other: [...other.values()].map(item => ({ ...item, total: round(item.total) })).filter(item => item.total).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) };
+  return { years, motors, other: [...other.values()].map(item => ({ ...item, total: round(item.total) })).filter(item => item.total > 0).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) };
 }

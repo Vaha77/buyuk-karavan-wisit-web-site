@@ -42,3 +42,11 @@ test("season averages: a month the data does not cover yet is left out (data fro
   const [motor] = seasonStats([row("2024-05", 25), row("2025-01", 10), row("2026-01", 10)], new Date("2026-12-10T08:00:00Z")).motors;
   assert.equal(motor.month, 0);
 });
+
+test("season: a future-dated row does not break the view; return-only motors get no card", async () => {
+  const { seasonStats } = await import("../lib/seh-kirim/season.ts");
+  const row = (month, qty, hp = 15) => ({ month, qty, direction: "OUT", unitKind: "AGREGAT", motorHp: hp, motorType: "G", name: `${hp}g`, normName: `${hp}g` });
+  const stats = seasonStats([row("2026-03", 4), row("2027-01", 9), row("2026-04", -2, 20)], new Date("2026-12-10T08:00:00Z"));
+  assert.deepEqual(stats.years, [2026]);
+  assert.deepEqual(stats.motors.map(motor => [motor.key, motor.total]), [["15G", 4]]);
+});
