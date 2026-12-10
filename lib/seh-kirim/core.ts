@@ -27,8 +27,9 @@ const DIRECTIONS: Array<[RegExp, Direction]> = [
 ];
 const PAREN_PERSON = new RegExp(`\\(\\s*(\\p{L}+\\s*${AKA})[^)]*\\)`, "iu");
 const UNIT = "ta|та|dona|дона|шт|sht|kg|кг|m|м|metr|метр";
-const ITEM_EQ = new RegExp(`^(.+?)\\s*[=:]\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:\\*\\s*[\\d.,]+)?\\s*(${UNIT})?${NL}\\.?\\s*(.*)$`, "iu");
-const ITEM_UNIT = new RegExp(`^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*(${UNIT})${NL}\\.?\\s*(.*)$`, "iu");
+// The quantity is only the number after "=" or the last one before ta/dona/kg/m ("Truba 20 metr 5ta" → 5); "10G" stays in the name.
+const ITEM_EQ = new RegExp(`^(.+?)\\s*=\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:\\*\\s*[\\d.,]+)?\\s*(${UNIT})?${NL}\\.?\\s*(.*)$`, "iu");
+const ITEM_UNIT = new RegExp(`^(.+)\\s+(\\d+(?:[.,]\\d+)?)\\s*(${UNIT})${NL}\\.?\\s*(.*)$`, "iu");
 const ALIASES: Array<[RegExp, string]> = [
   [/s[ao]l[ie]n[oa]i?d?y? kl[ao]p[ai]n/g, "solenoid klapan"],
   [/\bbr ?\+ ?/g, "brilliant "],
@@ -90,12 +91,13 @@ export function parseText(text: string, sentAt: Date): Parsed {
   return { status, items };
 }
 
-const numbers = (text: string) => new Set((text.match(/\d+(?:[.,]\d+)?/g) ?? []).map(value => Number(value.replace(",", "."))));
-/** AI rows checked against the text (a number not written in it, an empty name → the rule reader is used instead). */
+const QTY_RE = new RegExp(`=\\s*(\\d+(?:[.,]\\d+)?)|(\\d+(?:[.,]\\d+)?)\\s*(?:${UNIT})${NL}`, "giu");
+const quantities = (text: string) => new Set([...text.matchAll(QTY_RE)].map(match => Number((match[1] ?? match[2]).replace(",", "."))));
+/** AI rows checked against the text (a quantity not written after "=" / before a unit, an empty name → the rule reader is used instead). */
 export async function parseMessage(text: string, sentAt: Date, analyze?: (text: string) => Promise<AiRow[]>): Promise<Parsed> {
   if (!analyze) return parseText(text, sentAt);
   try {
-    const rows = await analyze(text), written = numbers(text), lower = text.toLowerCase();
+    const rows = await analyze(text), written = quantities(text), lower = text.toLowerCase();
     if (!rows.length || rows.some(row => row.qty === null || !written.has(row.qty) || !(row.qty > 0) || !row.name.trim() || !lower.includes(row.name.trim().toLowerCase().split(/\s+/)[0]))) return parseText(text, sentAt);
     const items = rows.map(row => {
       const [day, month] = (row.date ?? "").split(/[./]/).map(Number);
@@ -133,34 +135,39 @@ export type SehUpdate = { update_id: number; message?: TgMessage; edited_message
 
 export function createSehBot(deps: { db: Db; secret: string | undefined; analyze?: (text: string) => Promise<AiRow[]> }) {
   const { db } = deps;
-  async function save(source: Source, message: TgMessage, edited: boolean) {
+  const chats = async () => {
+    const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true } });
+    return { seh: settings?.sehChatId || DEFAULT_CHATS.SEH, ucs: settings?.ucsChatId || DEFAULT_CHATS.UCS };
+  };
+  async function save(source: Source, message: TgMessage, edited: boolean): Promise<"duplicate" | Parsed["status"]> {
     const chatId = String(message.chat.id), key = { chatId_tgMessageId: { chatId, tgMessageId: message.message_id } };
     const existing = await db.sehMessage.findUnique({ where: key, include: { items: true } });
-    if (existing && !edited) return; // a redelivered update
+    if (existing && !edited) return "duplicate"; // a redelivered update / an imported one
     const sentAt = new Date(message.date * 1000);
     // Voice, photos, stickers, service messages: kept for the record, never read.
     const parsed = message.text?.trim() ? await parseMessage(message.text, sentAt, deps.analyze) : { status: "SKIP" as const, items: [] };
     const fields = { text: message.text ?? message.caption ?? "[matnsiz xabar]", parseStatus: parsed.status, editedAt: message.edit_date ? new Date(message.edit_date * 1000) : null };
-    // An edit keeps the "Kirim qildim" mark of each row whose name and quantity stayed the same.
-    const old = existing?.items.filter(item => item.kirimAt) ?? [];
-    const before = existing?.items ?? [];
+    // An edit finds each row's previous version (same name and quantity, same name, else the same place):
+    // its kirim mark stays while the quantity is the same, and a name fixed by hand (manualEdited) is kept.
+    const before = existing?.items ?? [], pool = [...before];
     const items = parsed.items.map((item, index) => {
-      let kept = old.findIndex(row => row.normName === item.normName && Number(row.qty) === item.qty && row.direction === item.direction);
-      // A name fixed by hand / spelled differently: the row in the same place with the same quantity.
-      if (kept < 0 && before[index]?.kirimAt && Number(before[index].qty) === item.qty) kept = old.indexOf(before[index]);
-      const mark = kept >= 0 ? old.splice(kept, 1)[0] : null;
-      return { ...item, source, kirimAt: mark?.kirimAt ?? null, kirimById: mark?.kirimById ?? null };
+      let found = pool.findIndex(row => row.normName === item.normName && Number(row.qty) === item.qty && row.direction === item.direction);
+      if (found < 0) found = pool.findIndex(row => row.normName === item.normName && row.direction === item.direction);
+      if (found < 0) found = pool.indexOf(before[index]);
+      const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
+      return { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
     if (!existing) {
       try { await db.sehMessage.create({ data: { source, chatId, tgMessageId: message.message_id, author, sentAt, ...fields, items: { create: items } } }); }
-      catch (error) { if ((error as { code?: string })?.code !== "P2002") throw error; if (edited) return save(source, message, true); }
-      return;
+      catch (error) { if ((error as { code?: string })?.code !== "P2002") throw error; return edited ? save(source, message, true) : "duplicate"; }
+      return parsed.status;
     }
     await db.$transaction([
       db.sehItem.deleteMany({ where: { messageId: existing.id } }),
       db.sehMessage.update({ where: { id: existing.id }, data: { ...fields, items: { create: items } } }),
     ]);
+    return parsed.status;
   }
 
   /** Webhook: wrong secret → 401; a chat other than the two groups → 200 and nothing; `run` goes to after(). */
@@ -169,13 +176,28 @@ export function createSehBot(deps: { db: Db; secret: string | undefined; analyze
     if (!expected.length || expected.length !== actual.length || !timingSafeEqual(expected, actual)) return { status: 401 };
     const message = update?.message ?? update?.edited_message;
     if (!message?.chat || typeof message.message_id !== "number") return { status: 200 };
-    const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true } });
-    const chat = String(message.chat.id), seh = settings?.sehChatId || DEFAULT_CHATS.SEH, ucs = settings?.ucsChatId || DEFAULT_CHATS.UCS;
+    const chat = String(message.chat.id), { seh, ucs } = await chats();
     // One chat set for both would put UCS rows under Seh: nothing is saved until the settings are fixed.
     const source: Source | null = seh === ucs ? null : chat === seh ? "SEH" : chat === ucs ? "UCS" : null;
     if (!source) return { status: 200 };
     return { status: 200, run: () => save(source, message, !update!.message) };
   }
 
-  return { receive };
+  /** "Telegram tarixini yuklash": [{ source, tgMessageId, author, sentAt, text }] through the webhook's own save, 8 at a time.
+   *  Stored under the group's chat ID, so a later edited_message of the same message updates it. */
+  async function importHistory(entries: unknown) {
+    const result = { added: 0, duplicate: 0, check: 0, invalid: 0 }, { seh, ucs } = await chats();
+    const list = Array.isArray(entries) ? entries as Array<Record<string, unknown>> : [];
+    if (seh === ucs) return { ...result, invalid: list.length }; // the two sources would share one chat ID
+    for (let start = 0; start < list.length; start += 8) await Promise.all(list.slice(start, start + 8).map(async entry => {
+      const sentAt = Date.parse(String(entry?.sentAt)), id = Number(entry?.tgMessageId);
+      if ((entry?.source !== "SEH" && entry?.source !== "UCS") || !Number.isInteger(id) || id <= 0 || !Number.isFinite(sentAt) || typeof entry.text !== "string") { result.invalid++; return; }
+      const status = await save(entry.source, { message_id: id, date: Math.floor(sentAt / 1000), chat: { id: Number(entry.source === "SEH" ? seh : ucs) }, from: { first_name: typeof entry.author === "string" ? entry.author.slice(0, 100) : undefined }, text: entry.text.slice(0, 4000) }, false);
+      if (status === "duplicate") result.duplicate++; else { result.added++; if (status === "CHECK") result.check++; }
+    }));
+    if (!Array.isArray(entries)) result.invalid++;
+    return result;
+  }
+
+  return { receive, importHistory };
 }

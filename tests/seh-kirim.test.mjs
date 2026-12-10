@@ -140,3 +140,50 @@ test("page, actions and Excel: Super Admin only, one source per query", async ()
   assert.match(await source("lib/seh-kirim/queries.ts"), /where: \{ source,/);
   assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /summarize\(rows, source\)/);
 });
+
+test("quantity: only after \"=\" or before ta/dona/kg/m; AI numbers follow the same rule", async () => {
+  const sentAt = at("2026-11-20T06:00:00Z");
+  assert.deepEqual(brief(core.parseText("Truba 20 metr 5ta\nTohir aka oldi", sentAt)), [["2026-11-20", "Truba 20 metr", 5, "dona", "OUT", "Tohir aka"]]);
+  assert.deepEqual(brief(core.parseText("Imperial 10G E uzi =3ta\nTohir aka oldi", sentAt)), [["2026-11-20", "Imperial 10G E uzi", 3, "dona", "OUT", "Tohir aka"]]);
+  // "10" of "10G" is a name: the AI's 10 is refused, the rule reader finds no quantity → CHECK.
+  const parsed = await core.parseMessage("Imperial 10G E uzi\nTohir aka oldi", sentAt, async () => [{ date: null, name: "Imperial 10G E uzi", qty: 10, unit: "dona", direction: "OUT", person: "Tohir aka" }]);
+  assert.deepEqual([parsed.status, parsed.items.length], ["CHECK", 0]);
+});
+
+test("history import: same save as the webhook, duplicates skipped, a later edited_message updates it", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const entry = { source: "SEH", tgMessageId: 50, author: "Ikromjon", sentAt: "2026-11-21T08:47:00Z", text: "A1 = 2ta\nTohir aka oldi" };
+  const result = await bot.importHistory([entry, { ...entry, source: "UCS", tgMessageId: 51, text: "salom" }, entry]);
+  assert.deepEqual(result, { added: 2, duplicate: 1, check: 1, invalid: 0 });
+  assert.deepEqual(messages.map(m => [m.source, m.chatId, m.author]), [["SEH", "-4868250461", "Ikromjon"], ["UCS", "-100", "Ikromjon"]]);
+  assert.deepEqual((await bot.importHistory("nonsense")).invalid, 1);
+  await deliver(bot, { update_id: 9, edited_message: { message_id: 50, date: Date.parse(entry.sentAt) / 1000, edit_date: Date.parse(entry.sentAt) / 1000 + 60, chat: { id: -4868250461 }, text: "A1 = 3ta\nTohir aka oldi" } });
+  assert.deepEqual([messages.length, items.map(item => item.qty)], [2, [3]]);
+});
+
+test("a row fixed by hand keeps its name on a Telegram edit; a new quantity drops its kirim mark", async () => {
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 70, date: 1_795_000_000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, text } });
+  await send("Imprl 1OG = 2ta\nTohir aka oldi");
+  Object.assign(items[0], { name: "Imperial 10G", normName: "imperial 10g", manualEdited: true });
+  await core.setKirim(db, items[0].id, "boss", true);
+  await send("Imprl 1OG = 2ta\nTohir aka oldi.", true);
+  assert.deepEqual([items[0].name, items[0].manualEdited, !!items[0].kirimAt], ["Imperial 10G", true, true]);
+  await send("Imprl 1OG = 3ta\nTohir aka oldi", true);
+  assert.deepEqual([items[0].name, items[0].qty, !!items[0].kirimAt], ["Imperial 10G", 3, false]);
+});
+
+test("the bot never writes to the groups: no Telegram call while reading, only setWebhook in the code", async () => {
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (...args) => { calls.push(String(args[0])); throw new Error("no network"); };
+  try {
+    const { db } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret", analyze: async () => [] });
+    await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi"));
+    await deliver(bot, { update_id: 2, edited_message: { ...update(-4868250461, "A1 = 2ta\nTohir aka oldi").message, edit_date: 1 } });
+    await bot.importHistory([{ source: "UCS", tgMessageId: 3, sentAt: "2026-11-01T00:00:00Z", text: "B = 1ta" }]);
+  } finally { globalThis.fetch = realFetch; }
+  assert.deepEqual(calls, []);
+  const code = (await Promise.all(["lib/seh-kirim/core.ts", "lib/seh-kirim/bot.ts", "app/api/telegram/seh/route.ts", "app/admin/(protected)/seh-kirim/actions.ts"].map(source))).join("\n");
+  assert.doesNotMatch(code, /sendMessage|setMessageReaction|sendDocument|sendPhoto|forwardMessage/);
+  assert.deepEqual([...code.matchAll(/sehTg\("(\w+)"/g)].map(match => match[1]), ["setWebhook"]);
+});

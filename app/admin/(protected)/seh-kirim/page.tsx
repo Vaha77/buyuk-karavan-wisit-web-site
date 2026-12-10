@@ -4,11 +4,13 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { DEFAULT_CHATS, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
-import { connectBotAction, editItemAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import { connectBotAction, editItemAction, importHistoryAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
-type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string };
+// "Telegram tarixini yuklash" reads every message (AI, 8 at a time) inside its server action.
+export const maxDuration = 300;
+type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -28,6 +30,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
   };
+  const imported = /^\d+-\d+-\d+-\d+$/.test(search.import ?? "") ? search.import!.split("-") : null;
   const open = rows.filter(row => !row.kirimAt && !row.void);
   const shown = rows.filter(row => (!search.pending || (!row.kirimAt && !row.void)) && (!search.name || row.normName === search.name));
   const totals = summarize(rows, source);
@@ -38,6 +41,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     <h1>{tab.label} — oldi-berdi</h1>
     <p className="sk-sub">Faqat {tab.group} guruhidan · sariq qator — hali kirim qilinmagan</p>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
+    {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     <nav className="sk-bar" aria-label="Filtrlar">
       {(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}
       <Link href={query({ pending: search.pending ? undefined : "1" })} className={`sk-push${search.pending ? " on" : ""}`}>Kirim qilinmagan ({open.length})</Link>
@@ -96,6 +100,10 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
         <label>BK Seh chat ID <input name="seh" defaultValue={settings?.sehChatId ?? ""} placeholder={DEFAULT_CHATS.SEH}/></label>
         <label>UCS chat ID <input name="ucs" defaultValue={settings?.ucsChatId ?? ""} placeholder={DEFAULT_CHATS.UCS}/></label>
         <button type="submit">Saqlash</button>
+      </form>
+      <form action={importHistoryAction} className="sk-edit">
+        <label>Telegram tarixini yuklash (JSON: source, tgMessageId, author, sentAt, text) <input type="file" name="file" accept=".json,application/json" required/></label>
+        <button type="submit">Yuklash</button>
       </form>
       <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
     </details>

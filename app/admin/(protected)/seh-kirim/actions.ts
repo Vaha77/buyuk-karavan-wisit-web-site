@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site-url";
 import { normName, setKirim } from "@/lib/seh-kirim/core";
-import { sehSecret, sehTg } from "@/lib/seh-kirim/bot";
+import { sehBot, sehSecret, sehTg } from "@/lib/seh-kirim/bot";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const done = () => revalidatePath("/admin/seh-kirim");
@@ -25,7 +25,7 @@ export async function editItemAction(form: FormData) {
   if (!item || !name || !(qty > 0 && qty < 1e9)) return;
   const changed = Number(item.qty) !== qty;
   await getDb().$transaction([
-    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), qty, ...(changed ? { kirimAt: null, kirimById: null } : {}) } }),
+    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null } : {}) } }),
     getDb().sehMessage.update({ where: { id: item.messageId }, data: { parseStatus: "OK" } }),
   ]);
   done();
@@ -55,4 +55,15 @@ export async function connectBotAction() {
   try { await sehTg("setWebhook", { url: `${SITE_URL}/api/telegram/seh`, secret_token: secret, allowed_updates: ["message", "edited_message"] }); }
   catch (error) { console.error("Seh bot setup failed", { message: error instanceof Error ? error.message : "UnknownError" }); result = "error"; }
   redirect(`/admin/seh-kirim?bot=${result}`);
+}
+
+/** "Telegram tarixini yuklash": a JSON file read by the webhook's own parser and save; re-uploading skips what is already in. */
+export async function importHistoryAction(form: FormData) {
+  await requireRole("SUPER_ADMIN");
+  const file = form.get("file");
+  let entries: unknown = null;
+  try { entries = file instanceof File && file.size ? JSON.parse(await file.text()) : null; } catch { /* reported as invalid */ }
+  const { added, duplicate, check, invalid } = await sehBot().importHistory(entries);
+  done();
+  redirect(`/admin/seh-kirim?import=${[added, duplicate, check, invalid].join("-")}`);
 }

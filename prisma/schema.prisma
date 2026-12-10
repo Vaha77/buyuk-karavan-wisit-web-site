@@ -2316,6 +2316,8 @@ model SehItem {
   unit      String       @db.VarChar(8)
   direction SehDirection
   person    String?
+  // Fixed by hand on the site: a Telegram edit keeps its name (only a new quantity is taken, and drops the kirim mark).
+  manualEdited Boolean   @default(false)
   kirimAt   DateTime?
   kirimById String?
   kirimBy   AdminUser?   @relation(fields: [kirimById], references: [id], onDelete: SetNull)
