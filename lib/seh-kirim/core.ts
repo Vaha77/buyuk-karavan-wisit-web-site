@@ -384,7 +384,8 @@ export function createSehBot(deps: {
         if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
         // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
         const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
-        const next = { normName: key, docDate: item.manualEdited || !message ? item.docDate : recent(item.docDate, message.sentAt), ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
+        if (item.manualEdited) continue; // fixed by hand: name, date and classification stay as they are (its twin is still taken)
+        const next = { normName: key, docDate: !message ? item.docDate : recent(item.docDate, message.sentAt), ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
         if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
         await db.sehItem.update({ where: { id: item.id }, data: next });
         result.renamed++;

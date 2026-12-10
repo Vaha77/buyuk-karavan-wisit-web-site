@@ -1,36 +1,65 @@
-// Seh "📅 Mavsum": every motor (HP + G/Z, brand-independent) × month × year, the top season and month (tests/seh-season.test.mjs).
-import { monthOf, type StatRow, type StatsKind } from "./stats";
+// Seh "📅 Mavsum" ("Claude outputs/Seh_motor_statistika_3yil.html"): motors (HP + G/Z, brand-independent) by year, month and
+// season; pure seasonStats (tests/seh-season.test.mjs) + loadSeason for the page (season.tsx) and the Excel (season-export).
+import type { PrismaClient } from "../../generated/prisma/client";
+import { loadStats, monthOf, statsPeriod, type StatRow } from "./stats";
 
-export const SEASONS = [["Qish", "❄️", [11, 0, 1]], ["Bahor", "🌱", [2, 3, 4]], ["Yoz", "☀️", [5, 6, 7]], ["Kuz", "🍂", [8, 9, 10]]] as const;
+const TZ = 5 * 3_600_000; // Tashkent
+export const MONTH = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+/** Qish = Dek + Yan + Fev of the same year. */
+export const SEASONS = [["Qish", "❄", [11, 0, 1]], ["Bahor", "🌱", [2, 3, 4]], ["Yoz", "☀", [5, 6, 7]], ["Kuz", "🍂", [8, 9, 10]]] as const;
 const round = (value: number) => Math.round(value * 1000) / 1000;
-const isMotor = (row: StatRow) => row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z");
+const dayOf = (date: Date) => new Date(date.getTime() + TZ).toISOString().slice(0, 10);
+/** Current year vs the previous: % (integer); "yangi" when every earlier year is 0, otherwise 0 if the previous is 0. */
+export const yearChange = (current: number, previous: number, earlier = previous) => previous ? Math.round((current - previous) / previous * 100) : current && !earlier ? "yangi" as const : 0;
 
-export type SeasonMotor = { key: string; type: "G" | "Z"; cells: number[][]; yearTotals: number[]; total: number; season: (typeof SEASONS)[number]; month: number };
-/** `rows` = loadStats(…"all") of the SEH tab (returns already minus). years = the first year of the data … the current one;
- *  cells[year][month]; top season / month = the biggest monthly average, each month over the years the data covers it. */
-export function seasonStats(all: StatRow[], now: Date, kind: StatsKind = "all") {
+export type SeasonMotor = { key: string; type: "G" | "Z"; totals: number[]; total: number; change: number | "yangi" };
+type Cells = Array<Array<number | null>>;
+
+/** `all` = loadStats(…"all") of the SEH tab (returns already minus); span = the first motor day (YYYY-MM-DD, Tashkent).
+ *  Years: the first data year … the current one; months without data are null (not drawn); rows after this month are left out. */
+export function seasonStats(all: StatRow[], now: Date, span?: { first: string }) {
   const end = monthOf(now), last = Number(end.slice(0, 4));
-  // A mistyped future date must not break the page: rows after this month are left out.
-  const rows = all.filter(row => row.direction === "OUT" && row.unitKind !== "QISM" && (kind === "all" || row.unitKind === kind) && row.month <= end);
-  const first = rows.reduce((min, row) => Math.min(min, Number(row.month.slice(0, 4))), last);
-  const years = Array.from({ length: last - first + 1 }, (_, at) => first + at), map = new Map<string, number[][]>();
-  // Months before the data starts (or after this month) are not zeros: they are left out of the averages.
-  const start = rows.reduce((min, row) => row.month < min ? row.month : min, end);
-  const covered = Array.from({ length: 12 }, (_, month) => Math.max(1, years.filter(year => { const key = `${year}-${String(month + 1).padStart(2, "0")}`; return key >= start && key < end; }).length)); // the current month is not over yet
-  for (const row of rows.filter(isMotor)) {
-    const key = `${row.motorHp}${row.motorType}`, cells = map.get(key) ?? years.map(() => Array<number>(12).fill(0));
-    cells[Number(row.month.slice(0, 4)) - first][Number(row.month.slice(5)) - 1] += row.qty;
-    map.set(key, cells);
+  const rows = all.filter(row => row.direction === "OUT" && row.unitKind !== "QISM" && row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z") && row.month <= end);
+  const firstMonth = rows.reduce((min, row) => row.month < min ? row.month : min, end), first = Number(firstMonth.slice(0, 4));
+  const years = Array.from({ length: last - first + 1 }, (_, at) => first + at);
+  const blank = (): Cells => years.map(() => Array<number | null>(12).fill(null));
+  const cells = { all: blank(), G: blank(), Z: blank() }, motors = new Map<string, number[]>();
+  for (const row of rows) {
+    const year = Number(row.month.slice(0, 4)) - first, month = Number(row.month.slice(5)) - 1, type = row.motorType as "G" | "Z";
+    for (const grid of [cells.all, cells[type]]) grid[year][month] = (grid[year][month] ?? 0) + row.qty;
+    const key = `${row.motorHp}${type}`, totals = motors.get(key) ?? years.map(() => 0);
+    totals[year] += row.qty;
+    motors.set(key, totals);
   }
-  const motors: SeasonMotor[] = [...map].map(([key, raw]) => {
-    const cells = raw.map(year => year.map(round)), yearTotals = cells.map(year => round(year.reduce((a, b) => a + b, 0)));
-    const avg = Array.from({ length: 12 }, (_, month) => cells.reduce((a, year) => a + year[month], 0) / covered[month]);
-    const score = (season: (typeof SEASONS)[number]) => season[2].reduce<number>((a, month) => a + avg[month], 0);
-    return { key, type: key.slice(-1) as "G" | "Z", cells, yearTotals, total: round(yearTotals.reduce((a, b) => a + b, 0)),
-      season: SEASONS.reduce((best, season) => score(season) > score(best) ? season : best), month: avg.indexOf(Math.max(...avg)) };
+  const clean = (grid: Cells) => grid.map(year => year.map(value => value === null ? null : round(value)));
+  const sum = (values: Array<number | null>) => round(values.reduce<number>((total, value) => total + (value ?? 0), 0));
+  const months = clean(cells.all), G = clean(cells.G), Z = clean(cells.Z);
+  const seasons = (grid: Cells) => SEASONS.map(season => years.map((_, year) => season[2].every(month => grid[year][month] === null) ? null : sum(season[2].map(month => grid[year][month]))));
+
+  // Period texts and the partial month are cut at today, not at the last sale.
+  const { first: from } = span ?? { first: `${firstMonth}-01` }, to = dayOf(now);
+  const label = (day: string) => `${Number(day.slice(8))} ${MONTH[Number(day.slice(5, 7)) - 1]}`;
+  const yearRows = years.map((year, at) => {
+    const startCut = from.startsWith(`${year}`) && !from.endsWith("-01-01"), endCut = to.startsWith(`${year}`) && !to.endsWith("-12-31");
+    const period = startCut && endCut ? `${label(from)} – ${label(to)}` : startCut ? `${label(from)} – dekabr` : endCut ? `${label(to)}gacha` : "to‘liq yil";
+    // "(7 oy)" in the table header: only a cut first year (26 may – 31 dek ≈ 7 months).
+    const count = at === 0 && startCut ? Math.round((Date.parse(endCut ? to : `${year}-12-31`) - Date.parse(from)) / 864e5 / 30.44) : null;
+    return { year, total: sum(months[at]), G: sum(G[at]), Z: sum(Z[at]), period, months: count };
+  });
+  const list: SeasonMotor[] = [...motors].map(([key, raw]) => {
+    const totals = raw.map(round);
+    return { key, type: key.slice(-1) as "G" | "Z", totals, total: round(totals.reduce((a, b) => a + b, 0)), change: yearChange(totals.at(-1)!, totals.at(-2) ?? 0, totals.slice(0, -1).reduce((a, b) => a + b, 0)) };
   }).filter(motor => motor.total > 0).sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
-  // Bitzer and the like (no HP or no G/Z): one list, name — total.
-  const other = new Map<string, { name: string; total: number }>();
-  for (const row of rows.filter(row => !isMotor(row))) { const item = other.get(row.normName) ?? { name: row.name, total: 0 }; item.total += row.qty; other.set(row.normName, item); }
-  return { years, motors, other: [...other.values()].map(item => ({ ...item, total: round(item.total) })).filter(item => item.total > 0).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) };
+  // "Dekabr — 10 kunlik": the current month is not over yet.
+  const day = to.startsWith(end) ? Number(to.slice(8)) : 0, partial = day > 0 && day < new Date(Date.UTC(last, Number(end.slice(5)), 0)).getUTCDate() ? { month: Number(end.slice(5)) - 1, day } : null;
+  return { years, yearRows, motors: list, months, partial, seasons: seasons(cells.all), seasonsZ: seasons(cells.Z), from, to };
+}
+export type SeasonStats = ReturnType<typeof seasonStats>;
+
+/** One narrow query (loadStats "all") + the first motor day for the period texts. */
+export async function loadSeason(db: Pick<PrismaClient, "sehItem">, now = new Date()) {
+  const where = { source: "SEH" as const, counted: true, message: { void: false }, direction: "OUT" as const, motorHp: { not: null }, motorType: { in: ["G", "Z"] }, docDate: { lte: now } };
+  const [{ rows }, dates] = await Promise.all([loadStats(db, "SEH", statsPeriod({ period: "all" }, now)), db.sehItem.aggregate({ where, _min: { docDate: true } })]);
+  const first = dates._min.docDate;
+  return seasonStats(rows, now, first ? { first: dayOf(first) } : undefined);
 }

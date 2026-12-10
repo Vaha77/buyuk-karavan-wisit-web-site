@@ -1,17 +1,35 @@
-/* Seh "📅 Mavsum" ("Claude outputs/seh_mavsum_maket7.png"); colours from stats.css (.g lime, .z --blue). */
+/* Seh "📅 Mavsum" ("Claude outputs/Seh_motor_statistika_3yil.html"): G lime, Z blue; SeasonMotion hides a card (.wait) only once JS runs, then animates it on .on. */
+.ss{--G:var(--lime);--Gt:var(--limeTx);--Z:#7CC7FF;--Zt:#7CC7FF}
+[data-theme=light] .ss{--Zt:#1F78B4}
 .ss-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
-.ss-head h2{margin:0;font-size:clamp(24px,3vw,40px);font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ss-head em{font-style:normal;color:var(--limeTx)}
+.ss-head h2{margin:0;font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ss-head em{font-style:normal;color:var(--limeTx)}
 .ss-head p{margin:6px 0 0;color:var(--mut);font-size:14px}
-.ss-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.ss-card header{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;font-size:12px;color:var(--mut)}
-.ss-card header .now{color:var(--tx);font-weight:700}
-.sk-stats .ss-name{background:none;font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.sk-stats .ss-name.g{color:var(--limeTx)}.sk-stats .ss-name.z{color:var(--blue)}
-.ss-bars{display:block;width:100%;height:auto;margin:8px 0}
-.ss-bars text{text-anchor:middle;font-size:10px;fill:var(--dim)}
-.ss-card footer{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mut)}.ss-card footer b{color:var(--tx)}
-.ss-all{justify-self:center}
-.ss-other h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mut)}
-.ss-other ul{margin:0;padding:0;list-style:none;columns:3 220px;font-size:13px;color:var(--tx)}.ss-other li{padding:3px 0;break-inside:avoid}
-@media (max-width:1300px){.ss-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.ss-grid{grid-template-columns:minmax(0,1fr)}}
+.ss-card{border-radius:20px;padding:22px}
+.ss-card h3{margin:0 0 4px;font-size:20px;color:var(--tx)}.ss-h{color:var(--mut);font-size:13px;margin:0 0 14px}
+.ss-g{color:var(--Gt)}.ss-z{color:var(--Zt)}.ss-up{color:var(--limeTx)}.ss-down{color:var(--red)}
+.ss-dns{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.ss-dn{display:flex;align-items:center;gap:6px;min-width:0}.ss-dn svg{width:min(170px,42vw);flex:none}
+.ss-ring,.ss-arc{fill:none;stroke-width:22}.ss-ring{stroke:var(--s3)}.ss-ag{stroke:var(--G)}.ss-az{stroke:var(--Z)}
+.ss-num{text-anchor:middle;fill:var(--tx);font-size:34px;font-weight:800}.ss-unit{text-anchor:middle;fill:var(--mut);font-size:12px}
+.ss-dl{min-width:0}.ss-dl b{font-size:24px;display:block;color:var(--tx)}.ss-dl small{color:var(--mut)}.ss-dl p{margin:8px 0 0;font-size:14px;line-height:1.7}
+.ss-scroll{overflow-x:auto}
+.ss-table{width:100%;border-collapse:collapse;white-space:nowrap}
+.ss-table th,.ss-table td{padding:10px 8px;border-bottom:1px solid var(--bd);text-align:left}
+.ss-table thead th{color:var(--dim);font-size:12px;font-weight:500}.ss-table tbody th{font-size:17px}
+.ss-table td b{font-size:15px;color:var(--tx)}.ss-tr{font-weight:700;color:var(--mut)}
+.ss-hb{height:8px;background:var(--s3);border-radius:4px;width:clamp(60px,12vw,150px);display:inline-block;margin-right:10px;vertical-align:middle}
+.ss-hb i{display:block;height:100%;border-radius:4px;transform-origin:left}
+.ss-chart{display:block;width:100%;height:auto}
+.ss-grid line{stroke:var(--s3)}.ss-grid text{fill:var(--dim);font-size:11px;text-anchor:end}.ss-mon{fill:var(--mut);font-size:12px;text-anchor:middle}
+.ss-ln{fill:none;stroke:currentColor;stroke-linejoin:round}.ss-dot{fill:currentColor}.ss-dot text{font-size:11px;text-anchor:middle}
+.ss-bar{transform-box:fill-box;transform-origin:bottom}
+.ss-val{fill:var(--mut);font-size:13px;font-weight:700;text-anchor:middle}.ss-val.now{fill:var(--tx)}.ss-season{fill:var(--tx);font-size:15px;text-anchor:middle}
+@media (prefers-reduced-motion:no-preference){
+  .ss-arc{transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}.wait:not(.on) .ss-arc{stroke-dashoffset:439.8px}
+  .ss-hb i{transition:transform 1.2s ease}.wait:not(.on) .ss-hb i{transform:scaleX(0)}
+  .ss-ln{stroke-dasharray:3000}.wait .ss-ln{stroke-dashoffset:3000}.on .ss-ln{animation:ss-draw 2s ease forwards}
+  .wait .ss-area,.wait .ss-dot,.wait .ss-val{opacity:0}.on .ss-area{animation:ss-fade 1s 1.2s forwards}.on .ss-dot,.on .ss-val{animation:ss-fade .5s 1.4s forwards}
+  .wait .ss-bar{transform:scaleY(0)}.on .ss-bar{animation:ss-up .9s cubic-bezier(.2,.9,.3,1.2) forwards}
+}
+@keyframes ss-draw{to{stroke-dashoffset:0}}@keyframes ss-fade{to{opacity:1}}@keyframes ss-up{to{transform:scaleY(1)}}
+@media (max-width:560px){.ss-card{padding:14px}.ss-dns{grid-template-columns:minmax(0,1fr)}}

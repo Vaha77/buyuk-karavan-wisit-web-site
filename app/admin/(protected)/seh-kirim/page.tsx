@@ -65,7 +65,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {stat ? <>
       <nav className="sk-bar" aria-label="Filtrlar">{tabs}</nav>
       <SehStats source={source} period={search.period ?? "month"} query={{ src: tabKey, view: "stat", kind: search.kind, variant: search.variant, from: search.from, to: search.to }}/>
-    </> : season ? <SehSeason kind={search.kind} all={search.all === "1"}/> : <>
+    </> : season ? <SehSeason/> : <>
     <nav className="sk-kpis" aria-label="Holat">
       <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
       <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <StatCounter value={counts.done}/></Link>
