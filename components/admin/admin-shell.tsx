@@ -61,6 +61,7 @@ const shopPages: NavItem[] = [
   { label: "Kassa", href: "/admin/kassa", icon: Wallet, superOnly: true },
   { label: "Seh oldi-berdi", href: "/admin/seh-kirim", icon: PackageCheck, superOnly: true },
   { label: "Mening foizim", href: "/admin/kassa/foizim", icon: Percent, superOnly: true },
+  { label: "Hisobot", href: "/admin/hisobot", icon: FileText, superOnly: true },
   { label: "Hodimlar", href: "/admin/kassa/hodimlar", icon: UserRound, superOnly: true },
 ];
 
@@ -74,6 +75,7 @@ const SECTIONS: Array<{ match: (path: string) => boolean; title: string | ((path
   { match: path => path.startsWith("/admin/customers/control"), title: "Nazorat", subtitle: "Sotuvchilar bo‘yicha muddati o‘tgan qo‘ng‘iroqlar" },
   { match: path => path.startsWith("/admin/my/dashboard"), title: "Mening dashboardim", subtitle: "Faqat sizning ma’lumotlaringiz" },
   { match: path => path === "/admin/my", title: "Mening mijozlarim", subtitle: "Sizga biriktirilgan doimiy mijozlar" },
+  { match: path => path.startsWith("/admin/hisobot"), title: "Abdulvohid hisobot", subtitle: "Oylik kirim · chiqim · qoldiq (Excel’dagidek, $ da)" },
   { match: path => path.startsWith("/admin/seh-kirim"), title: "Seh oldi-berdi", subtitle: "Sehdan chiqqan tovarlar kirim qilinganini nazorat qilish" },
   { match: path => path.startsWith("/admin/seh/new"), title: "Seh / Yangi zakaz", subtitle: "Zborka buyurtmasi yoki zapchast zayavkasi" },
   { match: path => path.startsWith("/admin/seh"), title: "Seh zakazlari", subtitle: "Zayavka → Qabul → Chiqib ketdi → Krimga olindi" },
@@ -203,7 +205,7 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
   // The most specific matching item is active, so /admin/customers/purchases does not also light up "Doimiy mijozlar".
   const activeHref = groups.flatMap(group => group.items).filter(item => !item.soon && (item.href === pathname || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`)))).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   const pages = [...groups.flatMap(group => group.items), ...shopPages].filter(item => visible(item) && !item.soon);
-  const inShop = pathname.startsWith("/admin/dokon") || pathname.startsWith("/admin/kassa"), inStaff = pathname.startsWith("/admin/kassa/hodimlar"), inFoizim = pathname.startsWith("/admin/kassa/foizim"), inSehKirim = pathname.startsWith("/admin/seh-kirim");
+  const inShop = pathname.startsWith("/admin/dokon") || pathname.startsWith("/admin/kassa"), inStaff = pathname.startsWith("/admin/kassa/hodimlar"), inFoizim = pathname.startsWith("/admin/kassa/foizim"), inSehKirim = pathname.startsWith("/admin/seh-kirim"), inHisobot = pathname.startsWith("/admin/hisobot");
   const close = () => setOpen(false);
   // Phone "+" button: the role's most common new record (WORKSHOP has none).
   // On Kassa the "+" opens its entry sheet (components/admin/kassa/entry-form.tsx catches this href).
@@ -216,11 +218,12 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
       <div className="admin-sidebar-brand"><Link href={home} className="admin-brand-link" onClick={() => setOpen(false)}><BrandEmblem/><strong>Buyuk Karavan</strong></Link><button className="admin-sidebar-close" onClick={() => setOpen(false)} aria-label="Menyuni yopish"><X size={18}/></button><span className="admin-sidebar-collapse"><ChevronLeft size={15}/></span></div>
       <ThemeToggle className="admin-theme"/>
       <span className="admin-sidebar-label">{user.role === "SELLER" ? "SOTUVCHI" : user.role === "WORKSHOP" ? "SEH" : user.role === "STOREKEEPER" ? "OMBOR" : "ADMIN"}</span>
-      <nav ref={nav} className="admin-nav" aria-label="Admin navigatsiya"><span ref={indicator} className="admin-nav-ind" aria-hidden/>{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop || inSehKirim} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
+      <nav ref={nav} className="admin-nav" aria-label="Admin navigatsiya"><span ref={indicator} className="admin-nav-ind" aria-hidden/>{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop || inSehKirim || inHisobot} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
         <Link className={`admin-nav-item ${pathname === "/admin/dokon" ? "is-active" : ""}`} href="/admin/dokon" onClick={close}><LayoutDashboard size={17}/>Dashboard<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inShop && !inStaff && !inFoizim && pathname !== "/admin/dokon" ? "is-active" : ""}`} href="/admin/kassa" onClick={close}><Wallet size={17}/>Kassa<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inSehKirim ? "is-active" : ""}`} href="/admin/seh-kirim" onClick={close}><PackageCheck size={17}/>Seh oldi-berdi{sehKirimBadge > 0 && <span className="admin-nav-badge is-count">{sehKirimBadge}</span>}<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inFoizim ? "is-active" : ""}`} href="/admin/kassa/foizim" onClick={close}><Percent size={17}/>Mening foizim<NavigationPending/></Link>
+        <Link className={`admin-nav-item ${inHisobot ? "is-active" : ""}`} href="/admin/hisobot" onClick={close}><FileText size={17}/>Hisobot<NavigationPending/></Link>
         <NavFold id="nav-hodimlar" force={inStaff} className={`admin-fold admin-fold-sub${inStaff ? " is-active" : ""}`} summary={<><UserRound size={17}/>Hodimlar</>}>
           <Link className={`admin-nav-child ${pathname === "/admin/kassa/hodimlar" ? "is-active" : ""}`} href="/admin/kassa/hodimlar" onClick={close}>Barchasi<NavigationPending/></Link>
           {employees.map(item => <Link key={item.id} className={`admin-nav-child ${pathname === `/admin/kassa/hodimlar/${item.id}` ? "is-active" : ""}`} href={`/admin/kassa/hodimlar/${item.id}`} onClick={close}><span>{item.name}</span><b className={debtTone(item.debt)}>{item.debt ? money(item.debt, "USD") : "0"}</b></Link>)}
