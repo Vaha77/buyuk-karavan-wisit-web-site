@@ -45,7 +45,7 @@
 .kassa-dialog::backdrop{background:rgba(0,0,0,.6)}
 .kassa-dialog input{width:100%;margin:12px 0;padding:11px 13px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--tx);font:inherit;font-size:13px}
 .kassa-dialog div{display:flex;justify-content:flex-end;gap:8px}.kassa-dialog .btn-ghost{padding:9px 16px}
-.kassa-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 18px;border-radius:14px;font-size:13px;font-weight:700}
+.kassa-toast{z-index:80;gap:14px;padding:10px 12px 10px 18px;font-size:13px;font-weight:700}
 .kassa-toast button{border:0;background:none;color:var(--limeTx);font:inherit;cursor:pointer}
 .kassa-deleted{margin-top:14px}
 .kassa-deleted form{display:grid;grid-template-columns:120px 120px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--bd);font-size:12.5px}
