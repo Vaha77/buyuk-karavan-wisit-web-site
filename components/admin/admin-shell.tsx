@@ -7,7 +7,7 @@ import { AdminSearch } from "./admin-search";
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
+import { BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { homeFor } from "@/lib/auth/seller-access";
 import { NavigationProgress } from "./feedback";
@@ -57,7 +57,7 @@ const navigation: Array<{ group: string; items: NavItem[] }> = [
 const shopPages: NavItem[] = [
   { label: "Do‘kon Dashboard", href: "/admin/dokon", icon: LayoutDashboard, superOnly: true },
   { label: "Kassa", href: "/admin/kassa", icon: Wallet, superOnly: true },
-  { label: "Seh oldi-berdi", href: "/admin/seh-kirim", icon: ArrowLeftRight, superOnly: true },
+  { label: "Seh oldi-berdi", href: "/admin/seh-kirim", icon: PackageCheck, superOnly: true },
   { label: "Mening foizim", href: "/admin/kassa/foizim", icon: Percent, superOnly: true },
   { label: "Hodimlar", href: "/admin/kassa/hodimlar", icon: UserRound, superOnly: true },
 ];
@@ -160,7 +160,7 @@ function NavigationPending() {
   return <span className={`admin-nav-pending ${pending ? "is-pending" : ""}`} aria-hidden />;
 }
 
-export function AdminShell({ children, user, newLeads = 0, linksBadge = false, pendingPurchases = 0, dueToday = 0, sexBadge = 0, importApprover = false, importPending = 0, employees = [] }: { importApprover?: boolean; importPending?: number; employees?: Array<{ id: string; name: string; debt: number }>; children: React.ReactNode; user: { name: string; role: keyof typeof roleLabels }; newLeads?: number; linksBadge?: boolean; pendingPurchases?: number; dueToday?: number; sexBadge?: number }) {
+export function AdminShell({ children, user, newLeads = 0, linksBadge = false, pendingPurchases = 0, dueToday = 0, sexBadge = 0, sehKirimBadge = 0, importApprover = false, importPending = 0, employees = [] }: { importApprover?: boolean; importPending?: number; employees?: Array<{ id: string; name: string; debt: number }>; children: React.ReactNode; user: { name: string; role: keyof typeof roleLabels }; newLeads?: number; linksBadge?: boolean; pendingPurchases?: number; dueToday?: number; sexBadge?: number; sehKirimBadge?: number }) {
   const [open, setOpen] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   // Label table cells for the phone card layout, again whenever rows change (navigation, filters, refresh).
@@ -184,7 +184,7 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
   // The most specific matching item is active, so /admin/customers/purchases does not also light up "Doimiy mijozlar".
   const activeHref = groups.flatMap(group => group.items).filter(item => !item.soon && (item.href === pathname || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`)))).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   const pages = [...groups.flatMap(group => group.items), ...shopPages].filter(item => visible(item) && !item.soon);
-  const inShop = pathname.startsWith("/admin/dokon") || pathname.startsWith("/admin/kassa"), inStaff = pathname.startsWith("/admin/kassa/hodimlar"), inFoizim = pathname.startsWith("/admin/kassa/foizim");
+  const inShop = pathname.startsWith("/admin/dokon") || pathname.startsWith("/admin/kassa"), inStaff = pathname.startsWith("/admin/kassa/hodimlar"), inFoizim = pathname.startsWith("/admin/kassa/foizim"), inSehKirim = pathname.startsWith("/admin/seh-kirim");
   const close = () => setOpen(false);
   // Phone "+" button: the role's most common new record (WORKSHOP has none).
   // On Kassa the "+" opens its entry sheet (components/admin/kassa/entry-form.tsx catches this href).
@@ -196,9 +196,10 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
     <aside className={`admin-sidebar glass-blur ${open ? "is-open" : ""}`}>
       <div className="admin-sidebar-brand"><Link href={home} className="admin-brand-link" onClick={() => setOpen(false)}><BrandEmblem/><strong>Buyuk Karavan</strong></Link><button className="admin-sidebar-close" onClick={() => setOpen(false)} aria-label="Menyuni yopish"><X size={18}/></button><span className="admin-sidebar-collapse"><ChevronLeft size={15}/></span></div>
       <span className="admin-sidebar-label">{user.role === "SELLER" ? "SOTUVCHI" : user.role === "WORKSHOP" ? "SEH" : user.role === "STOREKEEPER" ? "OMBOR" : "ADMIN"}</span>
-      <nav aria-label="Admin navigatsiya">{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
+      <nav aria-label="Admin navigatsiya">{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop || inSehKirim} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
         <Link className={`admin-nav-item ${pathname === "/admin/dokon" ? "is-active" : ""}`} href="/admin/dokon" onClick={close}><LayoutDashboard size={17}/>Dashboard<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inShop && !inStaff && !inFoizim && pathname !== "/admin/dokon" ? "is-active" : ""}`} href="/admin/kassa" onClick={close}><Wallet size={17}/>Kassa<NavigationPending/></Link>
+        <Link className={`admin-nav-item ${inSehKirim ? "is-active" : ""}`} href="/admin/seh-kirim" onClick={close}><PackageCheck size={17}/>Seh oldi-berdi{sehKirimBadge > 0 && <span className="admin-nav-badge is-count">{sehKirimBadge}</span>}<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inFoizim ? "is-active" : ""}`} href="/admin/kassa/foizim" onClick={close}><Percent size={17}/>Mening foizim<NavigationPending/></Link>
         <NavFold id="nav-hodimlar" force={inStaff} className={`admin-fold admin-fold-sub${inStaff ? " is-active" : ""}`} summary={<><UserRound size={17}/>Hodimlar</>}>
           <Link className={`admin-nav-child ${pathname === "/admin/kassa/hodimlar" ? "is-active" : ""}`} href="/admin/kassa/hodimlar" onClick={close}>Barchasi<NavigationPending/></Link>

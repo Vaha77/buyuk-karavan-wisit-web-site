@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
-import { DEFAULT_CHATS, summarize, type Source } from "@/lib/seh-kirim/core";
+import { DEFAULT_CHATS, monthList, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
 import "./seh-kirim.css";
@@ -25,7 +25,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const search = await searchParams;
   const tabKey = search.src === "ucs" ? "ucs" : "seh", tab = TABS[tabKey], source: Source = tab.source;
   const month = sehMonth(search.month);
-  const [rows, settings] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } })]);
+  const [rows, settings, first] = await Promise.all([getSehRows(source, month), getDb().siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } }), getDb().sehItem.findFirst({ where: { source }, orderBy: { docDate: "asc" }, select: { docDate: true } })]);
   const query = (patch: Partial<Search>) => {
     const params = new URLSearchParams(Object.entries({ src: tabKey, month: month.key, pending: search.pending, name: search.name, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/seh-kirim?${params}`;
@@ -35,7 +35,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const shown = rows.filter(row => (!search.pending || (!row.kirimAt && !row.void)) && (!search.name || row.normName === search.name));
   const totals = summarize(rows, source);
   const [year, monthNo] = month.key.split("-").map(Number);
-  const months = Array.from({ length: 12 }, (_, index) => { const date = new Date(Date.UTC(year, monthNo - 1 + 6 - index, 1)); return { key: date.toISOString().slice(0, 7), label: `${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCFullYear()}` }; });
+  const months = monthList(first ? local(first.docDate).slice(0, 7) : null, month.key, sehMonth().key).map(key => ({ key, label: `${MONTH_NAMES[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}` }));
 
   return <div className="sk">
     <h1>{tab.label} — oldi-berdi</h1>
