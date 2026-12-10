@@ -37,5 +37,5 @@ export function KassaUndoToast({ restore = restoreEntryAction }: { restore?: (id
     return () => { window.removeEventListener("kassa:deleted", onDeleted); clearTimeout(timer); };
   }, []);
   if (!id) return null;
-  return <div className="glass-blur kassa-toast" role="status">O‘chirildi<button type="button" disabled={pending} onClick={() => start(async () => { await restore(id); setId(null); })}>Qaytarish</button></div>;
+  return <div className="bk-toast kassa-toast" role="status">O‘chirildi<button type="button" disabled={pending} onClick={() => start(async () => { await restore(id); setId(null); })}>Qaytarish</button></div>;
 }

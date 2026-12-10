@@ -24,11 +24,18 @@
 .sk-split>.sk-side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .sk-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .sk{position:relative;overflow:hidden;display:block;border-radius:8px;background:var(--s2);max-width:100%}
-.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);animation:sk-shimmer 1.3s ease-in-out infinite}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--s3),transparent);animation:sk-shimmer 1.3s ease-in-out infinite}
 .sk.is-round{border-radius:99px}
 .sk-table-row{display:grid;grid-template-columns:60px 70px 80px minmax(140px,2fr) 120px 120px minmax(140px,1.5fr) 110px 120px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
 .sk-table{overflow:hidden}
 @keyframes sk-shimmer{to{transform:translateX(100%)}}
+
+/* Toast: bottom-right, rises in (kassa undo, photo studio "Rasm saqlandi"); .bk-toast-ok = lime ✓ square */
+.bk-toast{position:fixed;right:24px;bottom:24px;z-index:180;display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:14px;background:var(--s2);border:1px solid var(--bd2);color:var(--tx);font-size:14px;box-shadow:0 20px 50px -10px rgba(0,0,0,.6);animation:bk-toast-in .4s cubic-bezier(.2,.8,.2,1)}
+[data-theme=light] .bk-toast{box-shadow:0 20px 50px -12px rgba(0,0,0,.18)}
+.bk-toast-ok{width:30px;height:30px;flex:none;border-radius:9px;background:var(--lime);color:var(--ink);display:grid;place-items:center;font-style:normal;font-weight:900}
+@keyframes bk-toast-in{from{opacity:0;transform:translateY(30px)}}
+@media(max-width:767px){.bk-toast{left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom))}}
 
 /* Shell skeleton: shown only while switching between admin sections with different layouts */
 .sk-shell{display:flex;width:100%;min-height:100dvh;position:relative;z-index:1}
