@@ -6,6 +6,7 @@ import type { Source } from "./core";
 const TZ = 5 * 3_600_000; // Tashkent
 const SHORT = ["Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek"];
 const YM = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MIN_MONTH = 2024 * 12, MAX_SPAN = 36; // a custom range: not before 2024-01, at most 36 months
 const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5)) - 1;
 const keyOf = (month: number) => `${Math.floor(month / 12)}-${String(month % 12 + 1).padStart(2, "0")}`;
 const startOf = (month: number) => new Date(Date.UTC(Math.floor(month / 12), month % 12, 1) - TZ);
@@ -28,8 +29,8 @@ export type StatsRange = ReturnType<typeof statsPeriod>;
 export function statsPeriod({ period, from, to }: { period?: string; from?: string; to?: string }, now = new Date()) {
   const current = index(monthOf(now));
   if (period !== "all" && from && to && YM.test(from) && YM.test(to)) {
-    const [start, end] = [index(from), index(to)].sort((a, b) => a - b);
-    return span("range", start, end, current);
+    const [low, high] = [index(from), index(to)].sort((a, b) => a - b), end = Math.max(high, MIN_MONTH);
+    return span("range", Math.max(low, end - MAX_SPAN + 1, MIN_MONTH), end, current);
   }
   const kind = (["prev", "3m", "6m", "year", "all"] as const).find(key => key === period) ?? "month";
   if (kind === "all") return { period: kind as StatsPeriod, from: null, to: null, prevFrom: null, prevTo: null, first: null, last: keyOf(current), prevMonths: [] as string[] };
@@ -49,15 +50,17 @@ type DbRow = Omit<StatRow, "month" | "qty"> & { docDate: Date; qty: unknown; isR
 export const toStatRows = (rows: DbRow[]): StatRow[] => rows.map(({ docDate, isReturn, qty, ...row }) => ({ ...row, month: monthOf(docDate), qty: (isReturn ? -1 : 1) * Number(qty) }));
 
 const SELECT = { docDate: true, name: true, normName: true, qty: true, isReturn: true, direction: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, party: true } as const;
-/** The tab's rows of the period (+ the previous span): counted only, void messages out; Seh needs only what left the seh (OUT). */
+/** The tab's rows of the period (+ the previous span): counted only, void messages out. Seh: what left the seh (OUT) and the
+ *  returns ("…dan qaytarib oldim", stored IN) as minus OUT; a plain IN ("akadan oldim") is a kirim to the seh, not in the stats. */
 export async function loadStats(db: Pick<PrismaClient, "sehItem">, source: Source, range: StatsRange) {
-  const where = (from: Date | null, to: Date | null) => ({ source, counted: true, message: { void: false }, ...(source === "SEH" ? { direction: "OUT" as const } : {}), ...(from && to ? { docDate: { gte: from, lt: to } } : {}) });
+  const where = (from: Date | null, to: Date | null) => ({ source, counted: true, message: { void: false }, ...(source === "SEH" ? { OR: [{ direction: "OUT" as const }, { isReturn: true }] } : {}), ...(from && to ? { docDate: { gte: from, lt: to } } : {}) });
+  const load = (rows: unknown[]) => toStatRows(rows as DbRow[]).map(row => source === "SEH" ? { ...row, direction: "OUT" } : row);
   const [rows, prev] = await Promise.all([
     db.sehItem.findMany({ where: where(range.from, range.to), select: SELECT }),
     range.prevFrom ? db.sehItem.findMany({ where: where(range.prevFrom, range.prevTo), select: SELECT }) : [],
   ]);
-  const current = toStatRows(rows as DbRow[]), first = range.first ?? current.reduce((min, row) => row.month < min ? row.month : min, range.last);
-  return { rows: current, prev: toStatRows(prev as DbRow[]), months: monthsBetween(first, range.last) };
+  const current = load(rows), first = range.first ?? current.reduce((min, row) => row.month < min ? row.month : min, range.last);
+  return { rows: current, prev: load(prev), months: monthsBetween(first, range.last) };
 }
 
 /** A table line: one key (motor, model, party…) × the month columns. */

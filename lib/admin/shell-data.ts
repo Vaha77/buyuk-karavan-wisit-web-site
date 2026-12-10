@@ -22,7 +22,7 @@ export async function getShellData(user: AdminUser) {
     (SELECT count(*) FROM "Lead" WHERE status = 'NEW')::int AS leads,
     ${canReview ? Prisma.sql`(SELECT count(*) FROM "CustomerPurchase" WHERE status = 'PENDING')::int` : Prisma.sql`0`} AS purchases,
     ${user.role === "SUPER_ADMIN" ? Prisma.sql`((SELECT count(*) FROM "WorkshopCorrectionRequest" WHERE status = 'PENDING') + (SELECT count(*) FROM "WorkshopOrder" WHERE "receivedNote" IS NOT NULL AND "receivedCheckedAt" IS NULL) + (SELECT count(*) FROM "KassaDraft" WHERE status = 'PENDING'))::int` : Prisma.sql`0`} AS corrections,
-    ${user.role === "SUPER_ADMIN" ? Prisma.sql`(SELECT count(*) FROM "SehItem" i JOIN "SehMessage" m ON m.id = i."messageId" WHERE i.direction = 'OUT' AND i."kirimAt" IS NULL AND NOT m.void AND i."docDate" >= ${month.from} AND i."docDate" < ${month.to})::int` : Prisma.sql`0`} AS seh`)
+    ${user.role === "SUPER_ADMIN" ? Prisma.sql`(SELECT count(*) FROM "SehItem" i JOIN "SehMessage" m ON m.id = i."messageId" WHERE i.direction = 'OUT' AND i.counted AND i."kirimAt" IS NULL AND NOT m.void AND i."docDate" >= ${month.from} AND i."docDate" < ${month.to})::int` : Prisma.sql`0`} AS seh`)
     .then(rows => rows[0]).catch(error => { console.error("[shell-data] admin badge counts failed", error); return { leads: 0, purchases: 0, corrections: 0, seh: 0 }; });
   const staff = user.role === "SUPER_ADMIN" ? getEmployees().catch(error => { console.error("[shell-data] employees failed", error); return []; }) : [];
   const [{ leads, purchases, corrections, seh }, sexBadge, employees, importData] = await Promise.all([counts, sexBadgeCount(user), staff, importBadge(user)]);

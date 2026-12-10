@@ -68,12 +68,13 @@ export async function importHistoryBatchAction(entries: unknown, historical: boo
   return result;
 }
 
-/** One-off "<sana> gacha … tarixiy": open rows before that Tashkent day → historical, kirimAt = docDate (pressing again changes nothing). */
+/** One-off "<sana> gacha … tarixiy": open rows (of messages not deleted) before that Tashkent day → historical, kirimAt = docDate
+ *  (pressing again changes nothing). */
 export async function markHistoricalAction(before: string) {
   await requireRole("SUPER_ADMIN");
   const until = /^\d{4}-\d{2}-\d{2}$/.test(before) ? new Date(`${before}T00:00:00+05:00`) : null;
   if (!until || Number.isNaN(until.getTime())) return 0;
-  const count = await getDb().$executeRaw`UPDATE "SehItem" SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < ${until}`;
+  const count = await getDb().$executeRaw`UPDATE "SehItem" SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < ${until} AND "messageId" IN (SELECT id FROM "SehMessage" WHERE NOT void)`;
   done();
   return count;
 }
@@ -86,10 +87,11 @@ export async function linkOwnerAction() {
   redirect("/admin/seh-kirim?link=1");
 }
 
-/** "Nomlarni qayta hisoblash": re-reads the "tekshirish" messages and recomputes every row's normName (safe to press again). */
+/** "Nomlarni qayta hisoblash": re-reads the "tekshirish" messages and recomputes every row's normName (safe to press again;
+ *  "-more" when it stopped at its time budget). */
 export async function renormalizeAction() {
   await requireRole("SUPER_ADMIN");
-  const { reparsed, renamed } = await sehBot().renormalize();
+  const { reparsed, renamed, done: finished } = await sehBot().renormalize();
   done();
-  redirect(`/admin/seh-kirim?renorm=${reparsed}-${renamed}`);
+  redirect(`/admin/seh-kirim?renorm=${reparsed}-${renamed}${finished ? "" : "-more"}`);
 }

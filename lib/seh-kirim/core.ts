@@ -99,31 +99,34 @@ export const RETURN = /qaytar|қайтар|кайтар/iu;
 /** The rule-based reader (and the AI's fallback): date lines, "nomi = 5ta" / "DD 160 A = 2*1581" rows, who took / gave. */
 export function parseText(text: string, sentAt: Date): Parsed {
   const items: Row[] = [];
-  let date = sentAt, current: { direction: Direction; person: string | null } | null = null, pending: Row[] = [], unread = 0;
+  // isReturn: a "…dan qaytarib oldim" header / trailer makes the rows it covers returns (like its direction and person).
+  type Dir = { direction: Direction; person: string | null; isReturn: boolean };
+  const apply = (item: Row, dir: Dir) => Object.assign(item, { direction: dir.direction, person: dir.person, isReturn: item.isReturn || dir.isReturn });
+  let date = sentAt, current: Dir | null = null, pending: Row[] = [], unread = 0;
   for (const raw of text.split(/\r?\n/)) {
     let line = raw.trim().replace(/^(?:[-•*–—]+|\d+[.)])\s+/, "");
     if (!line) continue;
     const found = lineDate(line, sentAt);
     if (found) { date = found.date; line = found.rest; if (!line) continue; }
-    let dir: { direction: Direction; person: string | null } | null = null, lead = false;
+    let dir: Dir | null = null, lead = false;
     for (const [re, direction] of DIRECTIONS) {
       const match = line.match(re);
       // A phrase that opens the line ("Эшободга бердик: …") also covers the rows after it; one after the row only that row.
-      if (match) { dir = { direction, person: person(match[1]) }; lead = match.index === 0; line = line.replace(match[0], " ").replace(/^[\s:,-]+/, "").trim(); break; }
+      if (match) { dir = { direction, person: person(match[1]), isReturn: RETURN.test(line) }; lead = match.index === 0; line = line.replace(match[0], " ").replace(/^[\s:,-]+/, "").trim(); break; }
     }
     const paren = line.match(PAREN_PERSON);
-    if (paren) { const who = person(paren[1]); dir = dir ? { ...dir, person: dir.person ? `${dir.person} (${who})` : who } : { direction: "OUT", person: who }; line = line.replace(paren[0], " ").trim(); }
+    if (paren) { const who = person(paren[1]); dir = dir ? { ...dir, person: dir.person ? `${dir.person} (${who})` : who } : { direction: "OUT", person: who, isReturn: false }; line = line.replace(paren[0], " ").trim(); }
     const match = line.match(ITEM_EQ) ?? line.match(ITEM_UNIT);
     const name = match?.[1].replace(/[\s,;:-]+$/, "").trim();
     if (!match || !name || !/\p{L}/u.test(name)) {
-      if (dir) { if (pending.length) { pending.forEach(item => Object.assign(item, dir)); pending = []; current = null; } else current = dir; }
+      if (dir) { if (pending.length) { pending.forEach(item => apply(item, dir!)); pending = []; current = null; } else current = dir; }
       else if (line.replace(/[\s:.,!-]+/g, "")) unread++;
       continue;
     }
-    // A "$" line is a price calculation, not a unit; "qaytarib oldim" anywhere in the message makes its rows returns.
-    const item: Row = { docDate: date, name, normName: normName(name), qty: Number(match[2].replace(",", ".")), unit: unitOf(match[3], name), direction: "OUT", person: null, counted: !raw.includes("$"), isReturn: RETURN.test(text) };
+    // A "$" line is a price calculation, not a unit; "qaytarib" on the row's own line makes it a return.
+    const item: Row = { docDate: date, name, normName: normName(name), qty: Number(match[2].replace(",", ".")), unit: unitOf(match[3], name), direction: "OUT", person: null, counted: !raw.includes("$"), isReturn: RETURN.test(raw) };
     if (dir && lead) current = dir;
-    if (dir ?? current) Object.assign(item, dir ?? current); else pending.push(item);
+    if (dir ?? current) apply(item, (dir ?? current)!); else pending.push(item);
     items.push(item);
   }
   // Rows nobody was named for stay OUT (the usual case) but are marked for checking, as are lines that were not understood.
@@ -139,9 +142,14 @@ export async function parseMessage(text: string, sentAt: Date, analyze?: (text: 
   try {
     const rows = await analyze(text), written = quantities(text), lower = text.toLowerCase();
     if (!rows.length || rows.some(row => row.qty === null || !written.has(row.qty) || !(row.qty > 0) || !row.name.trim() || !lower.includes(row.name.trim().toLowerCase().split(/\s+/)[0]))) return parseText(text, sentAt);
+    // The AI gives no flags: each row borrows the rule reader's (same name, once), else its own line's ("$", "qaytarib") —
+    // the same rule renormalize uses, so the webhook, the history import and "Qayta hisoblash" agree.
+    const rules = parseText(text, sentAt).items, lines = text.split(/\r?\n/);
     const items = rows.map(row => {
-      const [day, month] = (row.date ?? "").split(/[./]/).map(Number);
-      return { docDate: dayOf(day, month, sentAt) ?? sentAt, name: row.name.trim(), normName: normName(row.name), qty: row.qty!, unit: unitOf(row.unit ?? undefined, row.name), direction: row.direction ?? "OUT" as const, person: row.person?.trim() || null };
+      const [day, month] = (row.date ?? "").split(/[./]/).map(Number), name = row.name.trim(), key = normName(name), twin = rules.findIndex(rule => rule.normName === key);
+      const line = lines.find(candidate => candidate.toLowerCase().includes(name.toLowerCase())) ?? "";
+      const flags = twin >= 0 ? rules.splice(twin, 1)[0] : { counted: !line.includes("$"), isReturn: RETURN.test(line) };
+      return { docDate: dayOf(day, month, sentAt) ?? sentAt, name, normName: key, qty: row.qty!, unit: unitOf(row.unit ?? undefined, row.name), direction: row.direction ?? "OUT" as const, person: row.person?.trim() || null, counted: flags.counted, isReturn: flags.isReturn };
     });
     return { status: rows.some(row => !row.direction) ? "CHECK" : "OK", items };
   } catch {
@@ -167,22 +175,24 @@ export function searchRows<T extends { name: string; normName: string; person: s
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
 
-type KirimRow = { kirimAt: Date | null; void?: boolean };
+type KirimRow = { kirimAt: Date | null; void?: boolean; counted?: boolean };
+/** Waits for "Kirim qildim": not void, not yet in, and a unit ("$" lines, oil, kompressorsiz never wait). */
+const isPending = (row: KirimRow) => !row.void && !row.kirimAt && row.counted !== false;
 /** "Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan" counts (void / deleted rows left out; Jami = done + pending). */
 export function kirimCounts(rows: KirimRow[]) {
-  const live = rows.filter(row => !row.void), done = live.filter(row => row.kirimAt).length;
-  return { all: live.length, done, pending: live.length - done };
+  const done = rows.filter(row => !row.void && row.kirimAt).length, pending = rows.filter(isPending).length;
+  return { all: done + pending, done, pending };
 }
 /** The rows of one ?status= button: done / pending (both without void rows), anything else = all. */
 export const byStatus = <T extends KirimRow>(rows: T[], status?: string) =>
-  status === "done" || status === "pending" ? rows.filter(row => !row.void && !!row.kirimAt === (status === "done")) : rows;
+  status === "done" ? rows.filter(row => !row.void && !!row.kirimAt) : status === "pending" ? rows.filter(isPending) : rows;
 
-type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
-/** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
+type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean; counted?: boolean };
+/** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first (not-a-unit rows left out). */
 export function summarize(rows: SummaryRow[], source: Source) {
   const totals = new Map<string, { normName: string; name: string; out: number; kirim: number; diff: number }>();
   for (const row of rows) {
-    if (row.source !== source || row.direction !== "OUT" || row.void) continue;
+    if (row.source !== source || row.direction !== "OUT" || row.void || row.counted === false) continue;
     const total = totals.get(row.normName) ?? { normName: row.normName, name: row.name, out: 0, kirim: 0, diff: 0 };
     total.out += Number(row.qty);
     if (row.kirimAt) total.kirim += Number(row.qty);
@@ -345,23 +355,33 @@ export function createSehBot(deps: {
 
   /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
    *  kept, no notice — the text is the same), then every row's normName and rowFields are recomputed: from its name, and the
-   *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message. */
-  async function renormalize() {
-    const checks = await db.sehMessage.findMany({ where: { parseStatus: "CHECK", void: false }, select: { source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true } });
-    for (const message of checks) await save(message.source, { message_id: Number(message.tgMessageId), date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
-    let renamed = 0;
-    const messages = new Map((await db.sehMessage.findMany({ where: {}, select: { id: true, source: true, sentAt: true, text: true } })).map(message => [message.id, { ...message, rows: null as Row[] | null }]));
-    for (const item of await db.sehItem.findMany({ select: { id: true, messageId: true, source: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
-      const message = messages.get(item.messageId), key = normName(item.name);
-      if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
-      // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
-      const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
-      const next = { normName: key, ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
-      if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
-      await db.sehItem.update({ where: { id: item.id }, data: next });
-      renamed++;
+   *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message.
+   *  Pages of 200 messages by id; past the time budget it stops (done: false) and pressing again carries on (rows already right are skipped). */
+  async function renormalize(budgetMs = 240_000, pageSize = 200) {
+    const started = Date.now(), result = { reparsed: 0, renamed: 0, done: false };
+    for (let cursor: string | undefined; ;) {
+      const page = await db.sehMessage.findMany({ where: cursor ? { id: { gt: cursor } } : {}, orderBy: { id: "asc" }, take: pageSize, select: { id: true, source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true, parseStatus: true, void: true } });
+      if (!page.length) return { ...result, done: true };
+      for (const message of page) {
+        if (Date.now() - started > budgetMs) return result;
+        if (message.parseStatus !== "CHECK" || message.void) continue;
+        await save(message.source, { message_id: Number(message.tgMessageId), date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
+        result.reparsed++;
+      }
+      if (Date.now() - started > budgetMs) return result;
+      const messages = new Map(page.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
+      for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
+        const message = messages.get(item.messageId), key = normName(item.name);
+        if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
+        // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
+        const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
+        const next = { normName: key, ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
+        if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
+        await db.sehItem.update({ where: { id: item.id }, data: next });
+        result.renamed++;
+      }
+      cursor = page[page.length - 1].id;
     }
-    return { reparsed: checks.length, renamed };
   }
 
   return { receive, importHistory, checkDeleted, renormalize };

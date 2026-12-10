@@ -68,19 +68,24 @@ function fakeDb(settings = {}) {
   settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
   const sehItem = {
     deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
-    findMany: async () => items,
+    findMany: async ({ where } = {}) => where?.messageId?.in ? items.filter(row => where.messageId.in.includes(row.messageId)) : items,
     findUnique: async ({ where }) => items.find(row => row.id === where.id) ?? null,
     update: async ({ where, data }) => Object.assign(items.find(row => row.id === where.id), data),
     updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
   };
-  const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${items.length + 1}`, messageId, ...item }));
+  let next = 0; // unique ids even after deleteMany
+  const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${++next}`, messageId, ...item }));
   const db = {
     siteSettings: { settings, findUnique: async () => ({ ...settings }), update: async ({ data }) => Object.assign(settings, data) },
     sehMessage: {
       findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
       create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
       update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); if (nested) addItems(row.id, nested.create); return row; },
-      findMany: async ({ where }) => messages.filter(m => !m.void && (!where.parseStatus || m.parseStatus === where.parseStatus)),
+      findMany: async ({ where, orderBy, take }) => {
+        const rows = messages.filter(m => (where.void !== false || !m.void) && (!where.parseStatus || m.parseStatus === where.parseStatus) && (!where.id || m.id > where.id.gt));
+        if (orderBy?.id) rows.sort((a, b) => a.id < b.id ? -1 : 1);
+        return take ? rows.slice(0, take) : rows;
+      },
     },
     sehItem,
     $transaction: async operations => Promise.all(operations),
@@ -275,10 +280,16 @@ test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a 
   Object.assign(items[0], { direction: "OUT", normName: "truba f12" });
   items[1].normName = "dd-160a";
   await core.setKirim(db, items[0].id, "boss", true, 1);
-  assert.deepEqual(await bot.renormalize(), { reparsed: 1, renamed: 1 });
+  assert.deepEqual(await bot.renormalize(), { reparsed: 1, renamed: 1, done: true });
   assert.deepEqual(items.map(item => [item.normName, item.direction, item.qty, !!item.kirimAt]), [["dd160a", "OUT", 1, false], ["trubaf12", "IN", 1.775, true]]);
   assert.equal(messages[0].parseStatus, "OK");
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0 });
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
+  // Pages of one message give the same result; past the time budget it stops (done: false) having changed nothing wrong.
+  items[1].normName = "dd-160a";
+  assert.deepEqual(await bot.renormalize(-1), { reparsed: 0, renamed: 0, done: false });
+  assert.deepEqual(await bot.renormalize(240_000, 1), { reparsed: 0, renamed: 1, done: true });
+  assert.deepEqual(await bot.renormalize(240_000, 1), { reparsed: 0, renamed: 0, done: true });
+  assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /renorm=\$\{reparsed\}-\$\{renamed\}\$\{finished \? "" : "-more"\}/);
 });
 
 test("month picker: first month with rows → current month, never a future one", () => {
@@ -325,6 +336,12 @@ test("status buttons: 10 rows (6 done, 4 pending) → 10/6/4; status filters the
   assert.equal(core.byStatus(rows, undefined).length, 11);
   assert.deepEqual(core.summarize(core.byStatus(rows, "pending"), "SEH").map(total => [total.name, total.out, total.kirim]), [["Imperial 10G", 4, 0]]);
   assert.deepEqual(core.kirimCounts(core.searchRows(rows, "dd 160")), { all: 3, done: 3, pending: 0 });
+  // A "$" line / oil / kompressorsiz (counted: false) never waits for kirim: not pending, not in Oy yakuni.
+  const priced = [...rows, { ...rows[9], id: "price", name: "10G", normName: "10g", counted: false }];
+  assert.deepEqual(core.kirimCounts(priced), { all: 10, done: 6, pending: 4 });
+  assert.equal(core.byStatus(priced, "pending").length, 4);
+  assert.ok(core.summarize(priced, "SEH").every(total => total.normName !== "10g"));
+  assert.match(await source("lib/admin/shell-data.ts"), /i\.direction = 'OUT' AND i\.counted AND i\."kirimAt" IS NULL/);
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
   assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)[\s\S]*const totals = summarize\(rows, source\)/);
   assert.match(excel, /byStatus\(searchRows\(await getSehRows\(source, month\), params\.get\("q"\) \?\? undefined\), params\.get\("status"\)/);
@@ -383,6 +400,18 @@ test("counted / isReturn: kompressorsiz, oil and \"$\" lines are not units; \"qa
   const back = core.parseText("Imperial 10G E uzi = 1ta\nTohir akadan qaytarib oldim", at("2026-11-20T06:00:00Z"));
   assert.deepEqual(back.items.map(item => [item.direction, item.person, item.isReturn]), [["IN", "Tohir aka", true]]);
   assert.equal(core.parseText("A1 = 1ta\nAbduvohit akadan oldim", at("2026-11-20T06:00:00Z")).items[0].isReturn, false);
+  // Per line: only the row written with "qaytarib oldim" is a return; a "…dan qaytarib oldim:" header covers the rows under it until the next header.
+  const sentAt = at("2026-11-20T06:00:00Z"), flags = parsed => parsed.items.map(item => [item.name, item.qty, item.direction, item.person, item.isReturn]);
+  assert.deepEqual(flags(core.parseText("Tohir akaga\n20g havoli = 2ta\n10g uzi = 1ta qaytarib oldim", sentAt)), [["20g havoli", 2, "OUT", "Tohir aka", false], ["10g uzi", 1, "OUT", "Tohir aka", true]]);
+  assert.deepEqual(flags(core.parseText("Tohir akadan qaytarib oldim:\n10g uzi = 1ta\n5z uzi = 2ta\nAli akaga\n20g havoli = 3ta", sentAt)), [["10g uzi", 1, "IN", "Tohir aka", true], ["5z uzi", 2, "IN", "Tohir aka", true], ["20g havoli", 3, "OUT", "Ali aka", false]]);
+});
+
+test("AI path: the same counted / isReturn as the rule reader (per line, \"$\" → not counted)", async () => {
+  const text = "Tohir akaga\n20g havoli = 2ta\n10g uzi = 1ta qaytarib oldim\n10G = 1450$", sentAt = at("2026-11-20T06:00:00Z");
+  const ai = [["20g havoli", 2], ["10g uzi", 1], ["10G", 1450]].map(([name, qty]) => ({ date: null, name, qty, unit: "dona", direction: "OUT", person: "Tohir aka" }));
+  const parsed = await core.parseMessage(text, sentAt, async () => ai);
+  assert.deepEqual(parsed.items.map(item => [item.name, item.counted, item.isReturn]), [["20g havoli", true, false], ["10g uzi", true, true], ["10G", false, false]]);
+  assert.deepEqual(parsed.items.map(item => [item.counted, item.isReturn]), core.parseText(text, sentAt).items.map(item => [item.counted, item.isReturn]));
 });
 
 test("UCS parser: sections set direction + party, (name) → partyNote, qty*price, a lone price after a model → 1", async () => {
@@ -396,6 +425,7 @@ test("UCS parser: sections set direction + party, (name) → partyNote, qty*pric
   assert.deepEqual(pick(into), [["IN", "BOSITXON", null, "BR-5Z", 2, null, null, null]]);
   assert.deepEqual(core.classifyUnit(into.items[0].name), { motorHp: 5, motorType: "Z", unitKind: "QISM" });
   assert.equal(parseUcs("DJ-85A=1220", sentAt).items[0].qty, 1);
+  assert.deepEqual(["DD-60A=5", "DD-60A = 150", "DD-60A=200"].map(line => parseUcs(line, sentAt).items[0].qty), [5, 150, 1]); // prices are hundreds+
   assert.deepEqual(["ДД 160 А", "DD 160 A", "DD-160A", "FNV 2-40", "FN 80"].map(name => Object.values(core.ucsModel(name)).join(" ")), ["DD 160 A", "DD 160 A", "DD 160 A", "FNV 2 ", "FN 80 "]);
   const seh = parseUcs("Ikromjon: dilshot akadan oldim\nDJ 55 A = 1 та", sentAt);
   assert.deepEqual(seh.items.map(item => [item.direction, item.party, item.qty]), [["OUT", "SEH", 1]]);
@@ -421,8 +451,8 @@ test("history import: historical → already kirim (no price), pending count unc
   const count = items.length;
   assert.deepEqual(await bot.importHistory(entries, true), { added: 0, duplicate: 2, check: 0, invalid: 0 });
   assert.equal(items.length, count);
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0 });
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
-  assert.match(actions, /SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < \$\{until\}/);
+  assert.match(actions, /SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < \$\{until\} AND "messageId" IN \(SELECT id FROM "SehMessage" WHERE NOT void\)`/);
   assert.match(await source("app/admin/(protected)/seh-kirim/import-form.tsx"), /const BATCH = 100;[\s\S]*!confirm\([\s\S]*name="historical" defaultChecked/);
 });

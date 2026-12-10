@@ -23,6 +23,10 @@ test("period: Tashkent month bounds, 6 oy / yil / barchasi / oydan–oygacha", (
   range = stats.statsPeriod({ from: "2026-06", to: "2025-07" }, now); // reversed → swapped
   assert.deepEqual([range.period, range.first, range.last, iso(range.prevFrom), range.prevMonths.length], ["range", "2025-07", "2026-06", "2024-06-30T19:00:00.000Z", 12]);
   assert.equal(stats.statsPeriod({ period: "bogus", from: "2026-13" }, now).period, "month");
+  range = stats.statsPeriod({ from: "2019-01", to: "2026-12" }, now); // clamped: at most 36 months, never before 2024-01
+  assert.deepEqual([range.first, range.last], ["2024-01", "2026-12"]);
+  range = stats.statsPeriod({ from: "2020-01", to: "2021-05" }, now);
+  assert.deepEqual([range.first, range.last], ["2024-01", "2024-01"]);
   assert.deepEqual(stats.monthsBetween("2025-11", "2026-02"), ["2025-11", "2025-12", "2026-01", "2026-02"]);
   assert.equal(stats.monthLabel("2025-07"), "Iyul 25");
 });
@@ -89,13 +93,17 @@ test("loadStats: counted only, void messages out, Seh only OUT, previous span, B
   const db = { sehItem: { findMany: async args => { calls.push(args); return [{ ...base, docDate: new Date("2026-02-14T10:00:00Z"), qty: "2", isReturn: true }]; } } };
   const result = await stats.loadStats(db, "SEH", stats.statsPeriod({ period: "3m" }, now));
   assert.equal(calls.length, 2);
-  assert.deepEqual({ ...calls[0].where, docDate: undefined }, { source: "SEH", counted: true, message: { void: false }, direction: "OUT", docDate: undefined });
+  assert.deepEqual({ ...calls[0].where, docDate: undefined }, { source: "SEH", counted: true, message: { void: false }, OR: [{ direction: "OUT" }, { isReturn: true }], docDate: undefined });
   assert.equal(iso(calls[1].where.docDate.gte), "2026-06-30T19:00:00.000Z");
   assert.deepEqual([result.months, result.rows[0].qty, result.rows[0].month], [["2026-10", "2026-11", "2026-12"], -2, "2026-02"]);
   calls.length = 0;
   const all = await stats.loadStats(db, "UCS", stats.statsPeriod({ period: "all" }, now));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].where.direction, undefined);
+  assert.equal(calls[0].where.OR, undefined);
+  // Seh: a return ("Tohir akadan qaytarib oldim" → stored IN) counts as minus OUT in the motor stats.
+  const back = await stats.loadStats({ sehItem: { findMany: async () => [{ ...base, direction: "IN", motorHp: 10, motorType: "G", unitKind: "KOMPRESSOR", docDate: new Date("2026-12-05T10:00:00Z"), qty: "1", isReturn: true }] } }, "SEH", stats.statsPeriod({ period: "month" }, now));
+  assert.deepEqual([back.rows[0].direction, back.rows[0].qty, stats.sehMotorStats(back.rows, back.months).G], ["OUT", -1, -1]);
   assert.equal(calls[0].where.docDate, undefined);
   assert.deepEqual([all.months[0], all.months.length], ["2026-02", 11]);
 });

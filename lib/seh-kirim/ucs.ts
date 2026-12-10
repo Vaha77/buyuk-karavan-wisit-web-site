@@ -42,8 +42,8 @@ export function parseUcs(text: string, sentAt: Date): Parsed {
       else unread++;
       continue;
     }
-    // "DJ-85A=1220": no "*" and a big number after a model → that is its price, one piece.
-    const number = Number(match[2].replace(",", ".")), qty = eq && !eq[3] && ucsModel(name).family && number >= 50 ? 1 : number;
+    // "DJ-85A=1220": no "*" and a price-sized number (hundreds+) after a model → that is its price, one piece; "DD-60A = 5" → 5.
+    const number = Number(match[2].replace(",", ".")), qty = eq && !eq[3] && ucsModel(name).family && number >= 200 ? 1 : number;
     const person = section ? (section.partyNote ? `${section.who} (${section.partyNote})` : section.who) : null;
     items.push({ docDate: date, name, normName: normName(name), qty, unit: "dona", direction: section?.direction ?? "OUT", person, isReturn: !!section?.isReturn || RETURN.test(raw), party: section?.party ?? null, partyNote: section?.partyNote?.slice(0, 60) ?? null });
     if (!section) loose++;

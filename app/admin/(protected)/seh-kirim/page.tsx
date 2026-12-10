@@ -57,7 +57,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       </nav>
     </header>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
-    {/^\d+-\d+$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.</p>}
+    {/^\d+-\d+(-more)?$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.{search.renorm!.endsWith("-more") && " Vaqt tugadi — qolganini davom ettirish uchun yana bosing."}</p>}
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     {stat ? <>
       <nav className="sk-bar" aria-label="Filtrlar">{tabs}</nav>
