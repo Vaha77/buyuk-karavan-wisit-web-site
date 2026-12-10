@@ -1,4 +1,4 @@
-/* Seh "📅 Mavsum" ("Claude outputs/Seh_motor_statistika_3yil.html"): G lime, Z blue; animations start when SeasonMotion adds .on. */
+/* Seh "📅 Mavsum" ("Claude outputs/Seh_motor_statistika_3yil.html"): G lime, Z blue; SeasonMotion hides a card (.wait) only once JS runs, then animates it on .on. */
 .ss{--G:var(--lime);--Gt:var(--limeTx);--Z:#7CC7FF;--Zt:#7CC7FF}
 [data-theme=light] .ss{--Zt:#1F78B4}
 .ss-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
@@ -25,11 +25,11 @@
 .ss-bar{transform-box:fill-box;transform-origin:bottom}
 .ss-val{fill:var(--mut);font-size:13px;font-weight:700;text-anchor:middle}.ss-val.now{fill:var(--tx)}.ss-season{fill:var(--tx);font-size:15px;text-anchor:middle}
 @media (prefers-reduced-motion:no-preference){
-  .ss-arc{transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}.ss-card:not(.on) .ss-arc{stroke-dashoffset:439.8px}
-  .ss-hb i{transition:transform 1.2s ease}.ss-card:not(.on) .ss-hb i{transform:scaleX(0)}
-  .ss-ln{stroke-dasharray:3000;stroke-dashoffset:3000}.on .ss-ln{animation:ss-draw 2s ease forwards}
-  .ss-area,.ss-dot,.ss-val{opacity:0}.on .ss-area{animation:ss-fade 1s 1.2s forwards}.on .ss-dot,.on .ss-val{animation:ss-fade .5s 1.4s forwards}
-  .ss-bar{transform:scaleY(0)}.on .ss-bar{animation:ss-up .9s cubic-bezier(.2,.9,.3,1.2) forwards}
+  .ss-arc{transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}.wait:not(.on) .ss-arc{stroke-dashoffset:439.8px}
+  .ss-hb i{transition:transform 1.2s ease}.wait:not(.on) .ss-hb i{transform:scaleX(0)}
+  .ss-ln{stroke-dasharray:3000}.wait .ss-ln{stroke-dashoffset:3000}.on .ss-ln{animation:ss-draw 2s ease forwards}
+  .wait .ss-area,.wait .ss-dot,.wait .ss-val{opacity:0}.on .ss-area{animation:ss-fade 1s 1.2s forwards}.on .ss-dot,.on .ss-val{animation:ss-fade .5s 1.4s forwards}
+  .wait .ss-bar{transform:scaleY(0)}.on .ss-bar{animation:ss-up .9s cubic-bezier(.2,.9,.3,1.2) forwards}
 }
 @keyframes ss-draw{to{stroke-dashoffset:0}}@keyframes ss-fade{to{opacity:1}}@keyframes ss-up{to{transform:scaleY(1)}}
 @media (max-width:560px){.ss-card{padding:14px}.ss-dns{grid-template-columns:minmax(0,1fr)}}

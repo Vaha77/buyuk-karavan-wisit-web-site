@@ -380,11 +380,11 @@ export function createSehBot(deps: {
       if (Date.now() - started > budgetMs) return result;
       const messages = new Map(page.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
       for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, docDate: true, manualEdited: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
-        if (item.manualEdited) continue; // fixed by hand: name, date and classification stay as they are
         const message = messages.get(item.messageId), key = normName(item.name);
         if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
         // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
         const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
+        if (item.manualEdited) continue; // fixed by hand: name, date and classification stay as they are (its twin is still taken)
         const next = { normName: key, docDate: !message ? item.docDate : recent(item.docDate, message.sentAt), ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
         if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
         await db.sehItem.update({ where: { id: item.id }, data: next });

@@ -5,7 +5,7 @@ import { register } from "node:module";
 register("./ts-resolve.mjs", import.meta.url);
 const { seasonStats, yearChange } = await import("../lib/seh-kirim/season.ts");
 const now = new Date("2026-12-10T07:00:00Z");
-const span = { first: "2024-05-26", last: "2026-12-10" };
+const span = { first: "2024-05-26" };
 const base = { direction: "OUT", family: null, modelSize: null, modelVariant: null, party: null };
 const motor = (month, qty, hp, type, unitKind = "AGREGAT") => ({ ...base, month, qty, motorHp: hp, motorType: type, unitKind, name: `${hp}${type}`, normName: `${hp}${type}` });
 
@@ -35,7 +35,7 @@ test("Mavsum: seasons — Qish = Dek + Yan + Fev of the same year; Z apart; no d
 });
 
 test("Mavsum: change % current vs previous year, 'yangi' when the previous is 0", () => {
-  assert.deepEqual([yearChange(167, 143), yearChange(74, 128), yearChange(66, 18), yearChange(72, 72), yearChange(2, 0), yearChange(0, 0)], [17, -42, 267, 0, "yangi", 0]);
+  assert.deepEqual([yearChange(167, 143), yearChange(74, 128), yearChange(66, 18), yearChange(72, 72), yearChange(2, 0), yearChange(0, 0), yearChange(2, 0, 5)], [17, -42, 267, 0, "yangi", 0, 0]);
   const { motors } = seasonStats([motor("2025-03", 2, 6, "G"), motor("2026-03", 3, 6, "G"), motor("2026-04", 1, 4, "G")], now);
   assert.deepEqual(motors.map(item => [item.key, item.change]), [["6G", 50], ["4G", "yangi"]]);
 });
@@ -44,5 +44,5 @@ test("Mavsum: period text, first-year months count, the unfinished current month
   const { yearRows, partial } = seasonStats([motor("2024-05", 1, 5, "G"), motor("2026-12", 1, 5, "G")], now, span);
   assert.deepEqual(yearRows.map(row => [row.period, row.months]), [["26 may – dekabr", 7], ["to‘liq yil", null], ["10 dekabrgacha", null]]);
   assert.deepEqual(partial, { month: 11, day: 10 });
-  assert.equal(seasonStats([motor("2026-02", 1, 5, "G")], now, { first: "2026-02-03", last: "2026-11-30" }).yearRows[0].period, "3 fevral – 30 noyabr");
+  assert.equal(seasonStats([motor("2026-02", 1, 5, "G")], now, { first: "2026-02-03" }).yearRows[0].period, "3 fevral – 10 dekabr");
 });
