@@ -69,6 +69,7 @@ function fakeDb(settings = {}) {
   const sehItem = {
     deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
     findMany: async () => items,
+    findUnique: async ({ where }) => items.find(row => row.id === where.id) ?? null,
     update: async ({ where, data }) => Object.assign(items.find(row => row.id === where.id), data),
     updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
   };
@@ -107,8 +108,8 @@ test("webhook: secret, other chats ignored, no duplicates, edits rewrite rows an
   assert.equal(items.length, 2);
   assert.deepEqual([messages[0].source, messages[0].author, items[0].source], ["SEH", "Ikromjon", "SEH"]);
 
-  await core.setKirim(db, items[0].id, "boss", true);
-  await core.setKirim(db, items[1].id, "boss", true);
+  await core.setKirim(db, items[0].id, "boss", true, 1);
+  await core.setKirim(db, items[1].id, "boss", true, 1);
   const edited = update(-4868250461, text.replace("= 4ta", "= 5ta"));
   await deliver(bot, { update_id: 2, edited_message: { ...edited.message, edit_date: edited.message.date + 60 } });
   assert.equal(messages.length, 1);
@@ -131,9 +132,9 @@ test("kirim: 6 out, 5 marked → farq 1 and exactly that row is open; idempotent
   const { db, items } = fakeDb();
   const row = (id, source, qty, kirimAt = null) => ({ id, source, normName: "imperial 10g e uzi", name: "Imperial 10G E uzi", qty, direction: "OUT", kirimAt });
   items.push(row("a", "SEH", 3), row("b", "SEH", 2), row("c", "SEH", 1), row("u", "UCS", 7), { ...row("in", "SEH", 9), direction: "IN" });
-  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 1);
-  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 0); // pressed twice
-  await core.setKirim(db, "b", "boss", true);
+  assert.equal((await core.setKirim(db, "a", "boss", true, 1)).count, 1);
+  assert.equal((await core.setKirim(db, "a", "boss", true, 1)).count, 0); // pressed twice
+  await core.setKirim(db, "b", "boss", true, 1);
   const [seh] = core.summarize(items, "SEH");
   assert.deepEqual([seh.out, seh.kirim, seh.diff], [6, 5, 1]);
   assert.deepEqual(items.filter(item => item.source === "SEH" && item.direction === "OUT" && !item.kirimAt).map(item => item.id), ["c"]);
@@ -175,7 +176,7 @@ test("a row fixed by hand keeps its name on a Telegram edit; a new quantity drop
   const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 70, date: 1_795_000_000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, text } });
   await send("Imprl 1OG = 2ta\nTohir aka oldi");
   Object.assign(items[0], { name: "Imperial 10G", normName: "imperial 10g", manualEdited: true });
-  await core.setKirim(db, items[0].id, "boss", true);
+  await core.setKirim(db, items[0].id, "boss", true, 1);
   await send("Imprl 1OG = 2ta\nTohir aka oldi.", true);
   assert.deepEqual([items[0].name, items[0].manualEdited, !!items[0].kirimAt], ["Imperial 10G", true, true]);
   await send("Imprl 1OG = 3ta\nTohir aka oldi", true);
@@ -215,7 +216,7 @@ test("edit notice: only when the text changed, only to the linked owner, never t
     const { db } = fakeDb({ sehOwnerChatId: owner }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg, siteUrl: "https://x.uz" });
     const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 80, date: Date.parse("2026-11-29T09:43:00Z") / 1000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, from: { first_name: "Ikromjon" }, text } });
     await send("A1 = 2ta\nTohir aka oldi");
-    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).items[0].id, "boss", true);
+    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).items[0].id, "boss", true, 1);
     await send("A1 = 2ta\nTohir aka oldi", true); // same text: no notice
     await send("A1 = 3ta\nTohir aka oldi", true);
     if (!owner) { assert.deepEqual(calls, []); continue; }
@@ -273,7 +274,7 @@ test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a 
   Object.assign(messages[0], { parseStatus: "CHECK" });
   Object.assign(items[0], { direction: "OUT", normName: "truba f12" });
   items[1].normName = "dd-160a";
-  await core.setKirim(db, items[0].id, "boss", true);
+  await core.setKirim(db, items[0].id, "boss", true, 1);
   assert.deepEqual(await bot.renormalize(), { reparsed: 1, renamed: 1 });
   assert.deepEqual(items.map(item => [item.normName, item.direction, item.qty, !!item.kirimAt]), [["dd160a", "OUT", 1, false], ["trubaf12", "IN", 1.775, true]]);
   assert.equal(messages[0].parseStatus, "OK");
@@ -327,4 +328,80 @@ test("status buttons: 10 rows (6 done, 4 pending) → 10/6/4; status filters the
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
   assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)[\s\S]*const totals = summarize\(rows, source\)/);
   assert.match(excel, /byStatus\(searchRows\(await getSehRows\(source, month\), params\.get\("q"\) \?\? undefined\), params\.get\("status"\)/);
+});
+
+test("classifyUnit: HP + G/Z from the name, brand ignored; agregat / kompressor / qism", () => {
+  const cases = [
+    ["Imperial 20g E havoli agrigat fn 170", 20, "G", "AGREGAT"], ["Br-20z E havoli agrigat fn siz", 20, "Z", "AGREGAT"],
+    ["Imperial 10G E uzi", 10, "G", "KOMPRESSOR"], ["Br+15g havoli agrigat", 15, "G", "AGREGAT"],
+    ["Bitzer 6GE-40 uzi", null, null, "KOMPRESSOR"], ["Filtr 305s", null, null, "QISM"],
+    ["Imperial 8Z E havo FN80", 8, "Z", "AGREGAT"], ["Bitzer 4NES20 o‘zi", null, null, "KOMPRESSOR"], ["4DES7 chiller", null, null, "AGREGAT"],
+    ["Империал 20Г хаволи агрегат", 20, "G", "AGREGAT"], ["Imperial 10G", 10, "G", "QISM"],
+  ];
+  for (const [name, motorHp, motorType, unitKind] of cases) assert.deepEqual(core.classifyUnit(name), { motorHp, motorType, unitKind }, name);
+});
+
+test("kirim with a price: 0 / empty / text → nothing saved; 1450 × 1 → sum 1450; undo and a Telegram qty edit clear price and sum", async () => {
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 90, date: 1_795_000_000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, text } });
+  await send("Br+15g havoli agrigat = 1ta\nImperial 10G E uzi = 2ta\nTohir aka oldi");
+  assert.deepEqual(items.map(item => [item.motorHp, item.motorType, item.unitKind]), [[15, "G", "AGREGAT"], [10, "G", "KOMPRESSOR"]]);
+  const [a, b] = items;
+  for (const price of [0, "0", "", "  ", "abc", "-5", undefined]) assert.equal((await core.setKirim(db, a.id, "boss", true, price)).count, 0, String(price));
+  assert.deepEqual([a.kirimAt, a.kirimPrice, a.kirimSum], [null, null, null]);
+  assert.equal((await core.setKirim(db, a.id, "boss", true, "1450")).count, 1);
+  assert.deepEqual([!!a.kirimAt, a.kirimById, a.kirimPrice, a.kirimSum], [true, "boss", 1450, 1450]);
+  await core.setKirim(db, b.id, "boss", true, "12,505");
+  assert.deepEqual([b.kirimPrice, b.kirimSum], [12.51, 25.02]);
+  await core.setKirim(db, a.id, "boss", false);
+  assert.deepEqual([a.kirimAt, a.kirimById, a.kirimPrice, a.kirimSum], [null, null, null, null]);
+  await send("Br+15g havoli agrigat = 1ta\nImperial 10G E uzi = 3ta\nTohir aka oldi", true);
+  assert.deepEqual(items.map(item => [item.qty, item.kirimAt, item.kirimPrice, item.kirimSum]), [[1, null, null, null], [3, null, null, null]]);
+  const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
+  assert.match(actions, /setKirim\(getDb\(\), text\(form, "id"\), user\.id, text\(form, "on"\) === "1", text\(form, "price"\)\)/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/page.tsx"), /<input name="price" type="number"/);
+});
+
+function statsDb(rows) {
+  const ok = (row, where) => Object.entries(where).every(([key, cond]) => {
+    if (key === "message") return row.message.void === cond.void;
+    if (cond && typeof cond === "object") return "not" in cond ? row[key] !== null : row[key] !== null && row[key] >= cond.gte && row[key] < cond.lt;
+    return row[key] === cond;
+  });
+  const pick = where => rows.filter(row => ok(row, where));
+  return { sehItem: {
+    aggregate: async ({ where }) => ({ _sum: { kirimSum: pick(where).reduce((sum, row) => sum + row.kirimSum, 0) || null } }),
+    findMany: async ({ where }) => pick(where),
+    groupBy: async ({ where }) => Object.entries(Object.groupBy(pick(where), row => row.normName)).map(([normName, list]) => ({ normName, _avg: { kirimPrice: list.reduce((sum, row) => sum + row.kirimPrice, 0) / list.length } })),
+  } };
+}
+
+test("sehStats: 20G 5 + 4 (two brands) and 20Z 3 → hp 20 G=9 Z=3; kirim sums, pending, daily, kinds; Seh and UCS never mix", async () => {
+  const dec5 = at("2026-12-05T06:00:00Z");
+  const row = (name, qty, extra = {}) => ({ source: "SEH", direction: "OUT", message: { void: false }, name, normName: core.normName(name), qty, docDate: dec5, kirimAt: null, kirimPrice: null, kirimSum: null, ...core.classifyUnit(name), ...extra });
+  const rows = [
+    row("Imperial 20g E havoli agrigat", 5, { kirimAt: at("2026-12-06T06:00:00Z"), kirimPrice: 100, kirimSum: 500 }),
+    row("Br+20g havoli agrigat", 4), row("Br-20z E havoli agrigat fn siz", 3),
+    row("Imperial 10G E uzi", 2, { docDate: at("2026-12-07T06:00:00Z") }), row("Bitzer 6GE-40 uzi", 1), row("Filtr 305s", 6),
+    row("Filtr 305s", 5, { docDate: at("2026-11-09T06:00:00Z"), kirimAt: at("2026-11-10T06:00:00Z"), kirimPrice: 50, kirimSum: 250 }),
+    row("Imperial 20g havo", 50, { source: "UCS", kirimAt: at("2026-12-06T06:00:00Z"), kirimPrice: 10, kirimSum: 500 }),
+    row("Imperial 20g havo", 7, { message: { void: true } }), row("Imperial 20g havo", 8, { direction: "IN" }),
+  ];
+  const period = { from: at("2026-12-01T00:00:00Z"), to: at("2027-01-01T00:00:00Z"), prevFrom: at("2026-11-01T00:00:00Z"), prevTo: at("2026-12-01T00:00:00Z") };
+  const stats = await core.sehStats(statsDb(rows), { source: "SEH", ...period });
+  assert.deepEqual(stats, {
+    kirimSum: { current: 500, previous: 250, change: 100 },
+    out: { qty: 21, records: 6, names: 6 },
+    pending: { count: 5, value: 300 },
+    motors: [{ hp: 10, G: 2, Z: 0 }, { hp: 20, G: 9, Z: 3 }],
+    other: 1,
+    top3: [{ hp: 20, type: "G", qty: 9 }, { hp: 20, type: "Z", qty: 3 }, { hp: 10, type: "G", qty: 2 }],
+    daily: [{ day: "2026-12-05", qty: 19 }, { day: "2026-12-07", qty: 2 }],
+    kinds: { AGREGAT: 12, KOMPRESSOR: 3, QISM: 6 },
+  });
+  const kompressor = await core.sehStats(statsDb(rows), { source: "SEH", ...period, kind: "KOMPRESSOR" });
+  assert.deepEqual([kompressor.motors, kompressor.other], [[{ hp: 10, G: 2, Z: 0 }], 1]);
+  const ucs = await core.sehStats(statsDb(rows), { source: "UCS", ...period });
+  assert.deepEqual([ucs.motors, ucs.kirimSum.current, ucs.out.qty, ucs.kirimSum.change], [[{ hp: 20, G: 50, Z: 0 }], 500, 50, null]);
+  assert.match(await source("lib/seh-kirim/queries.ts"), /export \{ sehStats \} from "\.\/core"/);
 });

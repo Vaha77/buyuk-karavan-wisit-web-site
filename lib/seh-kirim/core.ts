@@ -39,10 +39,21 @@ const ALIASES: Array<[RegExp, string]> = [
 /** The comparison key: lower case, one spelling of apostrophes / spaces, "fn siz" → "fnsiz", the alias map. */
 const CYRILLIC: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "yu", я: "ya", ў: "o", қ: "q", ғ: "g", ҳ: "h" };
 /** The comparison key: lower case, Cyrillic in Latin letters, the alias map, then no spaces / "-" / "_" / apostrophes ("ДД-160А" = "DD 160 A"). */
+const latin = (name: string) => name.toLowerCase().replace(/[а-яёўқғҳ]/g, letter => CYRILLIC[letter] ?? letter);
 export function normName(name: string) {
-  let key = name.toLowerCase().replace(/[а-яёўқғҳ]/g, letter => CYRILLIC[letter] ?? letter).replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
+  let key = latin(name).replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
   for (const [from, to] of ALIASES) key = key.replace(from, to);
   return key.replace(/[\s\-_'‘’`ʻʼ]+/g, "").replace(/[.,;:]+$/, "");
+}
+
+export type UnitKind = "AGREGAT" | "KOMPRESSOR" | "QISM";
+// The HP right before G / Z ("20g", "Br+20g", "Br-20z", "20G E"); a letter after it ("6GE-40") or before the number ("4NES20") is a model code.
+const MOTOR = /(?<![\p{L}\d.,])(\d{1,3})([gz])(?!\p{L})/u;
+/** The Statistika fields of a row, from its name only (brand words play no part): motor HP, G / Z, agregat / kompressor / qism. */
+export function classifyUnit(name: string): { motorHp: number | null; motorType: "G" | "Z" | null; unitKind: UnitKind } {
+  const key = latin(name), motor = key.match(MOTOR);
+  const unitKind = /[hx]avo|chiller|agr[ie]gat/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi)(?!\p{L})/u.test(key) ? "KOMPRESSOR" : "QISM";
+  return { motorHp: motor ? Number(motor[1]) : null, motorType: motor ? (motor[2].toUpperCase() as "G" | "Z") : null, unitKind };
 }
 
 const unitOf = (word: string | undefined, name: string) => {
@@ -155,10 +166,62 @@ export function summarize(rows: SummaryRow[], source: Source) {
 }
 
 type Db = Pick<PrismaClient, "siteSettings" | "sehMessage" | "sehItem" | "$transaction">;
-/** "Kirim qildim" / its undo; pressing twice changes nothing. */
-export const setKirim = (db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean) => on
-  ? db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId } })
-  : db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null } });
+/** A kirim price (USD per unit, "1 450,5" allowed): a number > 0 that fits Decimal(14,2), else null. */
+export function parsePrice(raw: unknown) {
+  const price = Math.round(Number(String(raw ?? "").replace(/\s/g, "").replace(",", ".")) * 100) / 100;
+  return price > 0 && price < 1e10 ? price : null;
+}
+/** "Kirim qildim" with its price (kirimSum = qty × price) / its undo (price and sum cleared too); pressing twice changes nothing;
+ *  a missing or bad price saves nothing ({ count: 0 }). */
+export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean, rawPrice?: unknown) {
+  if (!on) return db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } });
+  const price = parsePrice(rawPrice), item = price ? await db.sehItem.findUnique({ where: { id }, select: { qty: true } }) : null;
+  const kirimSum = item && price ? Math.round(Number(item.qty) * price * 100) / 100 : null;
+  if (!price || kirimSum === null || !(kirimSum < 1e12)) return { count: 0 };
+  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum } });
+}
+
+type StatsKind = "all" | "AGREGAT" | "KOMPRESSOR";
+const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
+/** Statistika of one source (Seh and UCS never mix; deleted messages left out): kirim sums by kirimAt, the rest from OUT rows
+ *  by docDate. Motors group by HP + G/Z whatever the brand; `kind` filters motors / other / top3 only. */
+export async function sehStats(db: Pick<PrismaClient, "sehItem">, { source, from, to, prevFrom, prevTo, kind = "all" }: { source: Source; from: Date; to: Date; prevFrom: Date; prevTo: Date; kind?: StatsKind }) {
+  const live = { source, direction: "OUT" as const, message: { void: false } };
+  const kirim = (gte: Date, lt: Date) => db.sehItem.aggregate({ where: { ...live, kirimAt: { gte, lt } }, _sum: { kirimSum: true } }).then(result => Number(result._sum.kirimSum ?? 0));
+  const [current, previous, rows, prices] = await Promise.all([
+    kirim(from, to), kirim(prevFrom, prevTo),
+    db.sehItem.findMany({ where: { ...live, docDate: { gte: from, lt: to } }, select: { normName: true, qty: true, docDate: true, kirimAt: true, motorHp: true, motorType: true, unitKind: true } }),
+    // shortcut: pending value = the average earlier kirim price of the same name (no price list matches these names); rows never priced add 0.
+    db.sehItem.groupBy({ by: ["normName"], where: { ...live, kirimPrice: { not: null } }, _avg: { kirimPrice: true } }),
+  ]);
+  const price = new Map(prices.map(row => [row.normName, Number(row._avg.kirimPrice)]));
+  const motors = new Map<number, { hp: number; G: number; Z: number }>(), daily = new Map<string, number>(), kinds = { AGREGAT: 0, KOMPRESSOR: 0, QISM: 0 };
+  let qty = 0, other = 0, pending = 0, value: number | null = null;
+  for (const row of rows) {
+    const amount = Number(row.qty), unitKind = (row.unitKind in kinds ? row.unitKind : "QISM") as UnitKind, day = new Date(row.docDate.getTime() + TZ).toISOString().slice(0, 10);
+    qty += amount;
+    kinds[unitKind] += amount;
+    daily.set(day, (daily.get(day) ?? 0) + amount);
+    if (!row.kirimAt) { pending++; if (price.has(row.normName)) value = (value ?? 0) + amount * price.get(row.normName)!; }
+    if (kind !== "all" && unitKind !== kind) continue;
+    if (row.motorHp !== null && (row.motorType === "G" || row.motorType === "Z")) {
+      const bar = motors.get(row.motorHp) ?? { hp: row.motorHp, G: 0, Z: 0 };
+      bar[row.motorType] += amount;
+      motors.set(row.motorHp, bar);
+    } else if (unitKind !== "QISM") other += amount;
+  }
+  const bars = [...motors.values()].sort((a, b) => a.hp - b.hp).map(bar => ({ hp: bar.hp, G: round(bar.G), Z: round(bar.Z) }));
+  return {
+    kirimSum: { current: round(current, 2), previous: round(previous, 2), change: previous ? round((current - previous) / previous * 100, 1) : null },
+    out: { qty: round(qty), records: rows.length, names: new Set(rows.map(row => row.normName)).size },
+    pending: { count: pending, value: value === null ? null : round(value, 2) },
+    motors: bars,
+    other: round(other),
+    top3: bars.flatMap(bar => (["G", "Z"] as const).map(type => ({ hp: bar.hp, type, qty: bar[type] }))).filter(top => top.qty > 0).sort((a, b) => b.qty - a.qty || a.hp - b.hp).slice(0, 3),
+    daily: [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([day, total]) => ({ day, qty: round(total) })),
+    kinds: { AGREGAT: round(kinds.AGREGAT), KOMPRESSOR: round(kinds.KOMPRESSOR), QISM: round(kinds.QISM) },
+  };
+}
 
 type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
 export type SehUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage };
@@ -203,7 +266,8 @@ export function createSehBot(deps: {
       if (found < 0) found = pool.indexOf(before[index]);
       const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
       if (prev?.kirimAt && !same) dropped.push(prev);
-      return { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null };
+      const row = { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}) };
+      return { ...row, ...classifyUnit(row.name), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
     if (!existing) {
@@ -296,14 +360,15 @@ export function createSehBot(deps: {
   }
 
   /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
-   *  kept, no notice — the text is the same), then every row's normName is recomputed with today's normName(). */
+   *  kept, no notice — the text is the same), then every row's normName and classifyUnit fields are recomputed from its name. */
   async function renormalize() {
     const checks = await db.sehMessage.findMany({ where: { parseStatus: "CHECK", void: false }, select: { source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true } });
     for (const message of checks) await save(message.source, { message_id: message.tgMessageId, date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
     let renamed = 0;
-    for (const item of await db.sehItem.findMany({ select: { id: true, name: true, normName: true } })) {
-      if (normName(item.name) === item.normName) continue;
-      await db.sehItem.update({ where: { id: item.id }, data: { normName: normName(item.name) } });
+    for (const item of await db.sehItem.findMany({ select: { id: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true } })) {
+      const next = { normName: normName(item.name), ...classifyUnit(item.name) };
+      if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
+      await db.sehItem.update({ where: { id: item.id }, data: next });
       renamed++;
     }
     return { reparsed: checks.length, renamed };
