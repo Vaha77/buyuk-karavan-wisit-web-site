@@ -7,6 +7,8 @@ import { AdminSearch } from "./admin-search";
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { gsap, reducedMotion } from "@/lib/motion";
 import { BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { homeFor } from "@/lib/auth/seller-access";
@@ -175,6 +177,23 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null), placed = useRef(false);
+  // Mono Lime: the active-item indicator slides to the new item (page motion is wired per page, after loading.tsx).
+  useEffect(() => {
+    const list = nav.current, mark = indicator.current;
+    if (!list || !mark) return;
+    const place = () => {
+      const item = [...list.querySelectorAll<HTMLElement>(".admin-nav-item.is-active")].find(element => element.offsetParent);
+      if (!item) return gsap.set(mark, { opacity: 0 });
+      const y = item.getBoundingClientRect().top - list.getBoundingClientRect().top, to = { y, height: item.offsetHeight, opacity: 1 };
+      if (!placed.current || reducedMotion()) gsap.set(mark, to); else gsap.to(mark, { ...to, duration: .45, ease: "power3.inOut" });
+      placed.current = true;
+    };
+    const frame = requestAnimationFrame(place);
+    list.addEventListener("toggle", place, true);
+    window.addEventListener("resize", place);
+    return () => { cancelAnimationFrame(frame); list.removeEventListener("toggle", place, true); window.removeEventListener("resize", place); };
+  }, [pathname]);
   const section = sectionOf(pathname);
   const homeContentRoute = pathname.startsWith("/admin/content/home");
   const groups = user.role === "SELLER" ? sellerNavigation : user.role === "WORKSHOP" ? workshopNavigation : user.role === "STOREKEEPER" ? storeNavigation : navigation;
@@ -195,8 +214,9 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
     <button className={`admin-drawer-backdrop ${open ? "is-open" : ""}`} aria-label="Menyuni yopish" onClick={() => setOpen(false)} tabIndex={open ? 0 : -1}/>
     <aside className={`admin-sidebar glass-blur ${open ? "is-open" : ""}`}>
       <div className="admin-sidebar-brand"><Link href={home} className="admin-brand-link" onClick={() => setOpen(false)}><BrandEmblem/><strong>Buyuk Karavan</strong></Link><button className="admin-sidebar-close" onClick={() => setOpen(false)} aria-label="Menyuni yopish"><X size={18}/></button><span className="admin-sidebar-collapse"><ChevronLeft size={15}/></span></div>
+      <ThemeToggle className="admin-theme"/>
       <span className="admin-sidebar-label">{user.role === "SELLER" ? "SOTUVCHI" : user.role === "WORKSHOP" ? "SEH" : user.role === "STOREKEEPER" ? "OMBOR" : "ADMIN"}</span>
-      <nav aria-label="Admin navigatsiya">{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop || inSehKirim} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
+      <nav ref={nav} className="admin-nav" aria-label="Admin navigatsiya"><span ref={indicator} className="admin-nav-ind" aria-hidden/>{user.role === "SUPER_ADMIN" && <NavFold id="nav-dokon" force={inShop || inSehKirim} className="admin-fold" summary={<><Store size={17}/>Do‘kon</>}>
         <Link className={`admin-nav-item ${pathname === "/admin/dokon" ? "is-active" : ""}`} href="/admin/dokon" onClick={close}><LayoutDashboard size={17}/>Dashboard<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inShop && !inStaff && !inFoizim && pathname !== "/admin/dokon" ? "is-active" : ""}`} href="/admin/kassa" onClick={close}><Wallet size={17}/>Kassa<NavigationPending/></Link>
         <Link className={`admin-nav-item ${inSehKirim ? "is-active" : ""}`} href="/admin/seh-kirim" onClick={close}><PackageCheck size={17}/>Seh oldi-berdi{sehKirimBadge > 0 && <span className="admin-nav-badge is-count">{sehKirimBadge}</span>}<NavigationPending/></Link>

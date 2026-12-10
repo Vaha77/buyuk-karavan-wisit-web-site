@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   icons: { icon: "/admin-icons/favicon-32.png", apple: "/admin-icons/apple-touch-icon.png" },
 };
 // viewport-fit=cover: the app draws under the notch; the shell pads itself with env(safe-area-inset-*).
-export const viewport: Viewport = { themeColor: "#07070d", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#0A0A0B", viewportFit: "cover" };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return <div>{children}<AdminPwa/></div>;

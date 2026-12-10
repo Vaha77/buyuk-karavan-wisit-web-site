@@ -5,13 +5,13 @@
 .sk-note{background:#fff;border:1px solid #ddd;border-radius:8px;padding:8px 12px;font-size:14px;margin-bottom:12px}
 .sk-bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:flex-start}
 .sk-bar>a,.sk-month summary{display:block;padding:8px 14px;border-radius:8px;background:#fff;border:1px solid #ddd;font-size:14px;color:#111;text-decoration:none;cursor:pointer;list-style:none}
-.sk-bar>a.on{background:#111;color:#fff;border-color:#111}
+.sk-bar>a.on{background:#111;color:var(--tx);border-color:#111}
 .sk-search{display:flex;align-items:center;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:0}
 .sk-search input{border:0;background:none;padding:8px 10px;font-size:14px;color:#111;width:180px;min-width:0;outline-offset:2px}
 .sk-search button{border:0;background:none;padding:6px 10px;cursor:pointer;color:#666}
 .sk-pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .sk-pill{padding:8px 14px;border-radius:8px;border:1px solid;font-size:14px;text-decoration:none;white-space:nowrap}
-.sk-pill.all{background:#111;border-color:#111;color:#fff}
+.sk-pill.all{background:#111;border-color:#111;color:var(--tx)}
 .sk-pill.done{background:#dcfce7;border-color:#86efac;color:#166534}
 .sk-pill.pending{background:#fef3c7;border-color:#fcd34d;color:#92400e}
 .sk-pill.on{outline:2px solid #111;outline-offset:2px}
@@ -29,7 +29,7 @@
 .sk .c{text-align:center}.sk .r{text-align:right}.sk .red{color:#dc2626;font-weight:700}
 .sk-list tr.no td{background:#fff8e6}
 .sk-list tr.void td{color:#999;text-decoration:line-through}.sk-list tr.void details{text-decoration:none}
-.sk-btn{padding:6px 12px;border-radius:7px;font-size:13px;font-weight:600;border:1px solid #111;background:#111;color:#fff;white-space:nowrap;cursor:pointer}
+.sk-btn{padding:6px 12px;border-radius:7px;font-size:13px;font-weight:600;border:1px solid #111;background:#111;color:var(--tx);white-space:nowrap;cursor:pointer}
 .sk-done{color:#16a34a;font-weight:600;font-size:13px;white-space:nowrap;background:none;border:0;cursor:pointer;padding:4px}
 .sk-more{display:inline;margin-left:6px;font-size:13px}.sk-more summary{display:inline;cursor:pointer;color:#888;list-style:none}
 .sk-check{background:#fde68a;color:#92400e;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:600}
@@ -37,7 +37,7 @@
 .sk-edit{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:flex-end}
 .sk-edit input{border:1px solid #ccc;border-radius:6px;padding:5px 8px;font-size:14px;background:#fff;color:#111;min-width:0}
 .sk-edit input[name=qty]{width:80px}
-.sk-edit button{padding:6px 12px;border-radius:7px;border:1px solid #111;background:#111;color:#fff;font-size:13px;cursor:pointer}
+.sk-edit button{padding:6px 12px;border-radius:7px;border:1px solid #111;background:#111;color:var(--tx);font-size:13px;cursor:pointer}
 .sk-edit label{display:grid;gap:4px;font-size:13px;color:#555}
 .sk-link{background:none;border:0;color:#2563eb;font-size:13px;cursor:pointer;padding:4px 0}
 .sk-muted{color:#999;font-size:13px}
