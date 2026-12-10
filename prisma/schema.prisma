@@ -2353,3 +2353,43 @@ model SehItem {
   @@index([source, kirimAt])
   @@index([messageId])
 }
+
+// "Abdulvohid hisobot" (/admin/hisobot): the monthly cash report copied from Excel. ASTATKA is not stored: it is the previous
+// month's qoldiq; only the first month keeps its first kirim row as the astatka (lib/hisobot/core.ts monthChain).
+enum HisobotSide {
+  KIRIM
+  CHIQIM
+}
+
+model HisobotMonth {
+  id        String       @id @default(cuid())
+  ym        String       @unique @db.VarChar(7)
+  sheetName String       @db.VarChar(60)
+  title     String       @db.VarChar(300)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  rows      HisobotRow[]
+}
+
+// position = Excel row order; dateText/name verbatim. isSection = a section header ("Ikromjondan", "X/R"); category overrides its keyword rule.
+model HisobotRow {
+  id          String       @id @default(cuid())
+  monthId     String
+  side        HisobotSide
+  position    Int
+  dateText    String?      @db.VarChar(40)
+  name        String       @db.VarChar(300)
+  qty         Decimal?     @db.Decimal(18, 3)
+  price       Decimal?     @db.Decimal(18, 4)
+  total       Decimal      @db.Decimal(18, 4)
+  note        String?      @db.VarChar(300)
+  isSection   Boolean      @default(false)
+  // The first month's ASTATKA row (import only): never a kirim, never deleted / moved.
+  isAstatka   Boolean      @default(false)
+  category    String?      @db.VarChar(40)
+  createdById String?
+  updatedAt   DateTime     @updatedAt
+  month       HisobotMonth @relation(fields: [monthId], references: [id], onDelete: Cascade)
+
+  @@index([monthId, side, position])
+}
