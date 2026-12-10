@@ -25,8 +25,10 @@ export async function getSehRows(source: Source, month: { from: Date; to: Date }
 /** "Kimga / izoh" suggestions: the last 200 distinct buyers, then the active Doimiy mijozlar. */
 export async function getBuyerNames() {
   const [buyers, customers] = await Promise.all([
-    getDb().sehItem.findMany({ where: { buyer: { not: null } }, distinct: ["buyer"], orderBy: { kirimAt: "desc" }, take: 200, select: { buyer: true } }),
+    // One grouped query (Prisma's distinct would load every buyer row into memory).
+    getDb().$queryRaw<Array<{ buyer: string }>>`SELECT "buyer" FROM "SehItem" WHERE "buyer" IS NOT NULL GROUP BY "buyer" ORDER BY max("kirimAt") DESC NULLS LAST LIMIT 200`,
     getDb().regularCustomer.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } }),
   ]);
-  return [...new Set([...buyers.map(row => row.buyer!), ...customers.map(customer => customer.name)])];
+  const seen = new Set<string>();
+  return [...buyers.map(row => row.buyer), ...customers.map(customer => customer.name)].filter(name => !seen.has(name.toLowerCase()) && !!seen.add(name.toLowerCase()));
 }
