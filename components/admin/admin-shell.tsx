@@ -7,7 +7,7 @@ import { AdminSearch } from "./admin-search";
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
+import { ArrowLeftRight, BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { homeFor } from "@/lib/auth/seller-access";
 import { NavigationProgress } from "./feedback";
@@ -57,6 +57,7 @@ const navigation: Array<{ group: string; items: NavItem[] }> = [
 const shopPages: NavItem[] = [
   { label: "Do‘kon Dashboard", href: "/admin/dokon", icon: LayoutDashboard, superOnly: true },
   { label: "Kassa", href: "/admin/kassa", icon: Wallet, superOnly: true },
+  { label: "Seh oldi-berdi", href: "/admin/seh-kirim", icon: ArrowLeftRight, superOnly: true },
   { label: "Mening foizim", href: "/admin/kassa/foizim", icon: Percent, superOnly: true },
   { label: "Hodimlar", href: "/admin/kassa/hodimlar", icon: UserRound, superOnly: true },
 ];
@@ -71,6 +72,7 @@ const SECTIONS: Array<{ match: (path: string) => boolean; title: string | ((path
   { match: path => path.startsWith("/admin/customers/control"), title: "Nazorat", subtitle: "Sotuvchilar bo‘yicha muddati o‘tgan qo‘ng‘iroqlar" },
   { match: path => path.startsWith("/admin/my/dashboard"), title: "Mening dashboardim", subtitle: "Faqat sizning ma’lumotlaringiz" },
   { match: path => path === "/admin/my", title: "Mening mijozlarim", subtitle: "Sizga biriktirilgan doimiy mijozlar" },
+  { match: path => path.startsWith("/admin/seh-kirim"), title: "Seh oldi-berdi", subtitle: "Sehdan chiqqan tovarlar kirim qilinganini nazorat qilish" },
   { match: path => path.startsWith("/admin/seh/new"), title: "Seh / Yangi zakaz", subtitle: "Zborka buyurtmasi yoki zapchast zayavkasi" },
   { match: path => path.startsWith("/admin/seh"), title: "Seh zakazlari", subtitle: "Zayavka → Qabul → Chiqib ketdi → Krimga olindi" },
   { match: path => path.startsWith("/admin/my/today"), title: "Bugun qo‘ng‘iroq", subtitle: "Qo‘ng‘iroq qilish vaqti kelgan mijozlar" },

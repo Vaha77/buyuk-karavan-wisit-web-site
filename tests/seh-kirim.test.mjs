@@ -1,0 +1,259 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { register } from "node:module";
+
+register("./ts-resolve.mjs", import.meta.url);
+const core = await import("../lib/seh-kirim/core.ts");
+const source = async file => (await readFile(new URL(`../${file}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+const at = iso => new Date(iso);
+const day = date => new Date(date.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+const brief = parsed => parsed.items.map(item => [day(item.docDate), item.name, item.qty, item.unit, item.direction, item.person]);
+
+test("parser: 5 real messages → rows, quantities, direction, date", () => {
+  // Seh, several rows, "Abduvohit aka oldi" closes them.
+  let parsed = core.parseText("29.11\nImperial 10G E uzi = 3ta\nImperial 8Z E havo FN80 = 1ta\nAbduvohit aka oldi", at("2026-11-29T09:43:00Z"));
+  assert.equal(parsed.status, "OK");
+  assert.deepEqual(brief(parsed), [["2026-11-29", "Imperial 10G E uzi", 3, "dona", "OUT", "Abduvohit aka"], ["2026-11-29", "Imperial 8Z E havo FN80", 1, "dona", "OUT", "Abduvohit aka"]]);
+
+  // "fn siz": kept as written, one key with "FNsiz".
+  parsed = core.parseText("Imperial 20G havo fn siz = 2 ta\nTohir aka oldi", at("2026-11-06T06:00:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-06", "Imperial 20G havo fn siz", 2, "dona", "OUT", "Tohir aka"]]);
+  assert.equal(parsed.items[0].normName, core.normName("Imperial 20G havo FNsiz"));
+
+  // "(Tohir akaga)" names only its own row; the next one waits for "Abduvohit aka oldi".
+  parsed = core.parseText("21.11\nBr+15G uzi = 1ta (Tohir akaga)\nImperial 10G E uzi = 1ta\nAbduvohit aka oldi", at("2026-11-21T08:47:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-21", "Br+15G uzi", 1, "dona", "OUT", "Tohir aka"], ["2026-11-21", "Imperial 10G E uzi", 1, "dona", "OUT", "Abduvohit aka"]]);
+  assert.equal(parsed.items[0].normName, "brilliant 15g uzi");
+
+  // "akadan oldim": the seh took it from us → IN; kg rows.
+  parsed = core.parseText("Truba f22, kg = 18.25\nPripoy = 5,7 kg\nAbduvohit akadan oldim", at("2026-11-04T07:00:00Z"));
+  assert.deepEqual(brief(parsed), [["2026-11-04", "Truba f22, kg", 18.25, "kg", "IN", "Abduvohit aka"], ["2026-11-04", "Pripoy", 5.7, "kg", "IN", "Abduvohit aka"]]);
+
+  // UCS: "8 ноябрда:", the opening "Эшободга бердик:" covers the next row too; "2*1581" is 2 pieces.
+  parsed = core.parseText("8 ноябрда:\nЭшободга бердик: (Адхамака) DD 160 A = 2*1581\nDJ 55 A = 1 та", at("2026-11-09T11:10:00Z"));
+  assert.equal(parsed.status, "OK");
+  assert.deepEqual(brief(parsed), [["2026-11-08", "DD 160 A", 2, "dona", "OUT", "Эшобод (Адхамака)"], ["2026-11-08", "DJ 55 A", 1, "dona", "OUT", "Эшобод (Адхамака)"]]);
+  assert.equal(core.parseText("Эшободдан келди\nDD 140 A = 1", at("2026-11-20T09:00:00Z")).items[0].direction, "IN");
+});
+
+test("parser: unread lines / no person → CHECK; aliases; a date of last year", () => {
+  assert.equal(core.parseText("Imperial 10G = 2ta", at("2026-11-01T06:00:00Z")).status, "CHECK");
+  assert.equal(core.parseText("salom, ertaga kelaman", at("2026-11-01T06:00:00Z")).status, "CHECK");
+  assert.equal(core.normName("Salinoy  klapin 1/2"), "solenoid klapan 1/2");
+  assert.equal(core.normName("Havoli agrigat 10G"), "havo 10g");
+  assert.equal(day(core.parseText("30.12\nA1 = 1ta\nTohir aka oldi", at("2027-01-02T06:00:00Z")).items[0].docDate), "2026-12-30");
+  // Sizes are not dates; "Tohir aka berdi" names Tohir aka.
+  const sizes = core.parseText("3/4 kran = 5ta\nTohir akaga berdim", at("2026-11-20T06:00:00Z"));
+  assert.deepEqual(brief(sizes), [["2026-11-20", "3/4 kran", 5, "dona", "OUT", "Tohir aka"]]);
+});
+
+test("AI rows are used only when every number is written in the message", async () => {
+  const text = "29.11\nImperial 10G E uzi = 3ta\nAbduvohit aka oldi", sentAt = at("2026-11-29T09:43:00Z");
+  const good = await core.parseMessage(text, sentAt, async () => [{ date: "29.11", name: "Imperial 10G E uzi", qty: 3, unit: "dona", direction: "OUT", person: "Abduvohit aka" }]);
+  assert.deepEqual(brief(good), [["2026-11-29", "Imperial 10G E uzi", 3, "dona", "OUT", "Abduvohit aka"]]);
+  const invented = await core.parseMessage(text, sentAt, async () => [{ date: "29.11", name: "Imperial 10G E uzi", qty: 30, unit: "dona", direction: "OUT", person: null }]);
+  assert.equal(invented.items[0].qty, 3); // the rule reader, not the made-up 30
+  const failed = await core.parseMessage(text, sentAt, async () => { throw new Error("AI down"); });
+  assert.equal(failed.items[0].qty, 3);
+});
+
+function fakeDb(settings = {}) {
+  const messages = [], items = [];
+  settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
+  const sehItem = {
+    deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
+    updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
+  };
+  const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${items.length + 1}`, messageId, ...item }));
+  const db = {
+    siteSettings: { settings, findUnique: async () => ({ ...settings }), update: async ({ data }) => Object.assign(settings, data) },
+    sehMessage: {
+      findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
+      create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
+      update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); if (nested) addItems(row.id, nested.create); return row; },
+      findMany: async () => messages.filter(m => !m.void),
+    },
+    sehItem,
+    $transaction: async operations => Promise.all(operations),
+  };
+  return { db, messages, items };
+}
+
+const update = (chat, text, extra = {}) => ({ update_id: 1, message: { message_id: 7, date: Date.parse("2026-11-29T09:43:00Z") / 1000, chat: { id: chat }, from: { first_name: "Ikromjon" }, text, ...extra } });
+async function deliver(bot, body, secret = "s3cret") {
+  const result = await bot.receive(secret, body);
+  if (result.run) await result.run();
+  return result.status;
+}
+
+test("webhook: secret, other chats ignored, no duplicates, edits rewrite rows and keep unchanged kirim marks", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  assert.equal(await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi"), "wrong"), 401);
+  assert.equal(await deliver(bot, update(-555, "A1 = 1ta\nTohir aka oldi")), 200);
+  assert.equal(messages.length, 0);
+
+  const text = "29.11\nImperial 10G E uzi = 3ta\nImperial 30G havo = 4ta\nAbduvohit aka oldi";
+  await deliver(bot, update(-4868250461, text));
+  await deliver(bot, update(-4868250461, text)); // Telegram redelivery
+  assert.equal(messages.length, 1);
+  assert.equal(items.length, 2);
+  assert.deepEqual([messages[0].source, messages[0].author, items[0].source], ["SEH", "Ikromjon", "SEH"]);
+
+  await core.setKirim(db, items[0].id, "boss", true);
+  await core.setKirim(db, items[1].id, "boss", true);
+  const edited = update(-4868250461, text.replace("= 4ta", "= 5ta"));
+  await deliver(bot, { update_id: 2, edited_message: { ...edited.message, edit_date: edited.message.date + 60 } });
+  assert.equal(messages.length, 1);
+  assert.deepEqual(items.map(item => [item.name, item.qty, !!item.kirimAt]), [["Imperial 10G E uzi", 3, true], ["Imperial 30G havo", 5, false]]);
+  assert.ok(messages[0].editedAt);
+
+  // A quick edit whose create lost the race to the original is applied as an edit.
+  const race = update(-4868250461, "B1 = 1ta\nTohir aka oldi", { message_id: 9 });
+  const slow = bot.receive("s3cret", { update_id: 3, edited_message: { ...race.message, text: "B1 = 2ta\nTohir aka oldi", edit_date: race.message.date + 5 } });
+  await deliver(bot, race);
+  await (await slow).run();
+  assert.equal(items.find(item => item.name === "B1").qty, 2);
+  items.splice(items.findIndex(item => item.name === "B1"), 1); messages.splice(1, 1);
+
+  await deliver(bot, update(-100, null, { message_id: 8, voice: { file_id: "x" } }));
+  assert.deepEqual([messages[1].source, messages[1].parseStatus, items.length], ["UCS", "SKIP", 2]);
+});
+
+test("kirim: 6 out, 5 marked → farq 1 and exactly that row is open; idempotent; Seh and UCS never mix", async () => {
+  const { db, items } = fakeDb();
+  const row = (id, source, qty, kirimAt = null) => ({ id, source, normName: "imperial 10g e uzi", name: "Imperial 10G E uzi", qty, direction: "OUT", kirimAt });
+  items.push(row("a", "SEH", 3), row("b", "SEH", 2), row("c", "SEH", 1), row("u", "UCS", 7), { ...row("in", "SEH", 9), direction: "IN" });
+  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 1);
+  assert.equal((await core.setKirim(db, "a", "boss", true)).count, 0); // pressed twice
+  await core.setKirim(db, "b", "boss", true);
+  const [seh] = core.summarize(items, "SEH");
+  assert.deepEqual([seh.out, seh.kirim, seh.diff], [6, 5, 1]);
+  assert.deepEqual(items.filter(item => item.source === "SEH" && item.direction === "OUT" && !item.kirimAt).map(item => item.id), ["c"]);
+  assert.deepEqual(core.summarize(items, "UCS").map(total => [total.out, total.kirim]), [[7, 0]]);
+  await core.setKirim(db, "a", "boss", false);
+  assert.equal(core.summarize(items, "SEH")[0].kirim, 2);
+});
+
+test("page, actions and Excel: Super Admin only, one source per query", async () => {
+  for (const file of ["app/admin/(protected)/seh-kirim/page.tsx", "app/admin/(protected)/seh-kirim/actions.ts", "app/admin/(protected)/seh-kirim/export/route.ts"]) assert.match(await source(file), /requireRole\("SUPER_ADMIN"\)/, file);
+  const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
+  assert.equal(actions.match(/requireRole\("SUPER_ADMIN"\)/g).length, actions.match(/^export async function/gm).length);
+  assert.match(await source("lib/seh-kirim/queries.ts"), /where: \{ source,/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /summarize\(rows, source\)/);
+});
+
+test("quantity: only after \"=\" or before ta/dona/kg/m; AI numbers follow the same rule", async () => {
+  const sentAt = at("2026-11-20T06:00:00Z");
+  assert.deepEqual(brief(core.parseText("Truba 20 metr 5ta\nTohir aka oldi", sentAt)), [["2026-11-20", "Truba 20 metr", 5, "dona", "OUT", "Tohir aka"]]);
+  assert.deepEqual(brief(core.parseText("Imperial 10G E uzi =3ta\nTohir aka oldi", sentAt)), [["2026-11-20", "Imperial 10G E uzi", 3, "dona", "OUT", "Tohir aka"]]);
+  // "10" of "10G" is a name: the AI's 10 is refused, the rule reader finds no quantity → CHECK.
+  const parsed = await core.parseMessage("Imperial 10G E uzi\nTohir aka oldi", sentAt, async () => [{ date: null, name: "Imperial 10G E uzi", qty: 10, unit: "dona", direction: "OUT", person: "Tohir aka" }]);
+  assert.deepEqual([parsed.status, parsed.items.length], ["CHECK", 0]);
+});
+
+test("history import: same save as the webhook, duplicates skipped, a later edited_message updates it", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const entry = { source: "SEH", tgMessageId: 50, author: "Ikromjon", sentAt: "2026-11-21T08:47:00Z", text: "A1 = 2ta\nTohir aka oldi" };
+  const result = await bot.importHistory([entry, { ...entry, source: "UCS", tgMessageId: 51, text: "salom" }, entry]);
+  assert.deepEqual(result, { added: 2, duplicate: 1, check: 1, invalid: 0 });
+  assert.deepEqual(messages.map(m => [m.source, m.chatId, m.author]), [["SEH", "-4868250461", "Ikromjon"], ["UCS", "-100", "Ikromjon"]]);
+  assert.deepEqual((await bot.importHistory("nonsense")).invalid, 1);
+  await deliver(bot, { update_id: 9, edited_message: { message_id: 50, date: Date.parse(entry.sentAt) / 1000, edit_date: Date.parse(entry.sentAt) / 1000 + 60, chat: { id: -4868250461 }, text: "A1 = 3ta\nTohir aka oldi" } });
+  assert.deepEqual([messages.length, items.map(item => item.qty)], [2, [3]]);
+});
+
+test("a row fixed by hand keeps its name on a Telegram edit; a new quantity drops its kirim mark", async () => {
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 70, date: 1_795_000_000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, text } });
+  await send("Imprl 1OG = 2ta\nTohir aka oldi");
+  Object.assign(items[0], { name: "Imperial 10G", normName: "imperial 10g", manualEdited: true });
+  await core.setKirim(db, items[0].id, "boss", true);
+  await send("Imprl 1OG = 2ta\nTohir aka oldi.", true);
+  assert.deepEqual([items[0].name, items[0].manualEdited, !!items[0].kirimAt], ["Imperial 10G", true, true]);
+  await send("Imprl 1OG = 3ta\nTohir aka oldi", true);
+  assert.deepEqual([items[0].name, items[0].qty, !!items[0].kirimAt], ["Imperial 10G", 3, false]);
+});
+
+test("the bot never writes to the groups: no Telegram call while reading, only setWebhook in the code", async () => {
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (...args) => { calls.push(String(args[0])); throw new Error("no network"); };
+  try {
+    const { db } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret", analyze: async () => [] });
+    await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi"));
+    await deliver(bot, { update_id: 2, edited_message: { ...update(-4868250461, "A1 = 2ta\nTohir aka oldi").message, edit_date: 1 } });
+    await bot.importHistory([{ source: "UCS", tgMessageId: 3, sentAt: "2026-11-01T00:00:00Z", text: "B = 1ta" }]);
+  } finally { globalThis.fetch = realFetch; }
+  assert.deepEqual(calls, []);
+  const code = (await Promise.all(["lib/seh-kirim/core.ts", "lib/seh-kirim/bot.ts", "app/api/telegram/seh/route.ts", "app/admin/(protected)/seh-kirim/actions.ts"].map(source))).join("\n");
+  assert.doesNotMatch(code, /setMessageReaction|sendDocument|sendPhoto|copyMessage/);
+  assert.deepEqual([...code.matchAll(/sehTg\("(\w+)"/g)].map(match => match[1]), ["setWebhook"]);
+});
+
+const OWNER = "777";
+function telegram(fail = {}) {
+  const calls = [];
+  const tg = async (method, payload) => {
+    calls.push({ method, ...payload });
+    const error = method === "forwardMessage" && fail[payload.message_id]?.();
+    if (error) throw error;
+    return { message_id: 900 + calls.length };
+  };
+  return { calls, tg };
+}
+const groups = ["-4868250461", "-100"];
+
+test("edit notice: only when the text changed, only to the linked owner, never to a group", async () => {
+  for (const owner of [OWNER, null]) {
+    const { db } = fakeDb({ sehOwnerChatId: owner }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg, siteUrl: "https://x.uz" });
+    const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 80, date: Date.parse("2026-11-29T09:43:00Z") / 1000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, from: { first_name: "Ikromjon" }, text } });
+    await send("A1 = 2ta\nTohir aka oldi");
+    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).items[0].id, "boss", true);
+    await send("A1 = 2ta\nTohir aka oldi", true); // same text: no notice
+    await send("A1 = 3ta\nTohir aka oldi", true);
+    if (!owner) { assert.deepEqual(calls, []); continue; }
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].chat_id, OWNER);
+    assert.equal(calls[0].text, "✏️ Ikromjon xabarni tahrirladi — BK Seh\n📅 29.11 14:43\nOldin: A1 = 2ta\nTohir aka oldi\nEndi: A1 = 3ta\nTohir aka oldi\n⚠️ Kirim belgisi olib tashlandi: A1 (2)\n🔗 https://x.uz/admin/seh-kirim?src=seh&month=2026-11");
+    assert.equal((await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).prevText, "A1 = 2ta\nTohir aka oldi");
+  }
+});
+
+test("delete check: not found → void + one notice; other errors mark nothing; a good forward's copy is deleted; groups get no message", async () => {
+  const { db, messages } = fakeDb({ sehOwnerChatId: OWNER });
+  const now = Date.now() / 1000;
+  for (const [id, text] of [[1, "A = 1ta\nTohir aka oldi"], [2, "B = 2ta\nTohir aka oldi"], [3, "C = 3ta\nTohir aka oldi"], [4, "D = 4ta\nTohir aka oldi"]]) await deliver(core.createSehBot({ db, secret: "s3cret" }), update(-4868250461, text, { message_id: id, date: Math.floor(now) - 3600 }));
+  let limited = 0;
+  const waits = [], { calls, tg } = telegram({
+    2: () => new Error("Seh bot forwardMessage failed: Bad Request: message to forward not found"),
+    3: () => new Error("fetch failed"),
+    4: () => limited++ ? null : Object.assign(new Error("Too Many Requests"), { retryAfter: 2 }),
+  });
+  const bot = core.createSehBot({ db, secret: "s3cret", tg, wait: async ms => waits.push(ms) });
+  assert.deepEqual(await bot.checkDeleted(), { checked: 4, deleted: 1 });
+  assert.deepEqual(messages.map(m => [m.tgMessageId, !!m.void, !!m.deletedAt]), [[1, false, false], [2, true, true], [3, false, false], [4, false, false]]);
+  assert.deepEqual(waits, [2000]);
+  const notices = calls.filter(call => call.method === "sendMessage");
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].text, /^🗑 Ikromjon xabarni o‘chirdi — BK Seh\n📅 \d\d\.\d\d \d\d:\d\d\nMatn edi: B = 2ta\nTohir aka oldi\nSaytda “o‘chirilgan” deb belgilandi$/);
+  const forwards = calls.filter(call => call.method === "forwardMessage");
+  assert.ok(forwards.every(call => call.chat_id === OWNER && call.disable_notification === true));
+  const deletes = calls.filter(call => call.method === "deleteMessage");
+  assert.deepEqual(deletes.map(call => call.chat_id), [OWNER, OWNER]); // the copies of 1 and 4
+  assert.ok(calls.every(call => !groups.includes(String(call.chat_id))));
+});
+
+test("/start: only with the one-time code; a stranger or no code links nothing and gets no answer", async () => {
+  const { db } = fakeDb({ sehLinkCode: "abc123" }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg });
+  const start = (text, from = 42) => deliver(bot, { update_id: 5, message: { message_id: 1, date: 1, chat: { id: from, type: "private" }, from: { id: from }, text } });
+  await start("/start");
+  await start("/start wrong", 99);
+  await start("salom");
+  assert.equal(db.siteSettings.settings.sehOwnerChatId, null);
+  assert.deepEqual(calls, []);
+  await start("/start abc123");
+  assert.deepEqual([db.siteSettings.settings.sehOwnerChatId, db.siteSettings.settings.sehLinkCode], ["42", null]);
+  assert.deepEqual(calls.map(call => [call.method, call.chat_id]), [["sendMessage", "42"]]);
+  await start("/start abc123", 99); // the code works once
+  assert.equal(db.siteSettings.settings.sehOwnerChatId, "42");
+});

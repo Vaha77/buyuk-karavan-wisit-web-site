@@ -228,6 +228,12 @@ model SiteSettings {
   heatPumpAi           Boolean @default(true)
   // Import buyurtma: the user who approves import orders (sees prices); null = only SUPER_ADMIN.
   importApproverId     String? @db.VarChar(40)
+  // Seh oldi-berdi: the two Telegram groups the seh bot reads (null = defaults in lib/seh-kirim/core.ts).
+  sehChatId            String? @db.VarChar(32)
+  ucsChatId            String? @db.VarChar(32)
+  // The Super Admin's private chat with the seh bot (edit / delete notices) and the one-time /start code that links it.
+  sehOwnerChatId       String? @db.VarChar(32)
+  sehLinkCode          String? @db.VarChar(40)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 }
@@ -487,6 +493,7 @@ model AdminUser {
   workshopCorrectionsAsked    WorkshopCorrectionRequest[] @relation("WorkshopCorrectionRequester")
   workshopCorrectionsResolved WorkshopCorrectionRequest[] @relation("WorkshopCorrectionResolver")
   kassaEntries          KassaEntry[]                @relation("KassaEntryCreator")
+  sehKirims             SehItem[]
   kassaEntriesDeleted   KassaEntry[]                @relation("KassaEntryDeleter")
   kassaEntryLogs        KassaEntryLog[]
   employeeDebtEntries   EmployeeDebtEntry[]         @relation("EmployeeDebtCreator")
@@ -2264,4 +2271,63 @@ model ImportOrderItem {
   approvedQty Int?
 
   @@unique([orderId, productId])
+}
+
+// Seh oldi-berdi: every message of the "BK Sehdan oldi berdi" (SEH) / "Ucs Oldi berdi" (UCS) groups, split into rows.
+enum SehSource {
+  SEH
+  UCS
+}
+
+enum SehParseStatus {
+  OK
+  CHECK
+  SKIP
+}
+
+enum SehDirection {
+  OUT // from the seh / UCS to us
+  IN // from us to them
+}
+
+model SehMessage {
+  id          String         @id @default(cuid())
+  source      SehSource
+  chatId      String         @db.VarChar(32)
+  tgMessageId Int
+  author      String?
+  sentAt      DateTime
+  text        String
+  editedAt    DateTime?
+  // The text before the last Telegram edit; deletedAt: found deleted in Telegram by the daily check (also void).
+  prevText    String?
+  deletedAt   DateTime?
+  parseStatus SehParseStatus
+  void        Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  items       SehItem[]
+
+  @@unique([chatId, tgMessageId])
+}
+
+model SehItem {
+  id        String       @id @default(cuid())
+  messageId String
+  message   SehMessage   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  source    SehSource
+  docDate   DateTime
+  name      String
+  normName  String
+  qty       Decimal      @db.Decimal(14, 3)
+  unit      String       @db.VarChar(8)
+  direction SehDirection
+  person    String?
+  // Fixed by hand on the site: a Telegram edit keeps its name (only a new quantity is taken, and drops the kirim mark).
+  manualEdited Boolean   @default(false)
+  kirimAt   DateTime?
+  kirimById String?
+  kirimBy   AdminUser?   @relation(fields: [kirimById], references: [id], onDelete: SetNull)
+
+  @@index([source, docDate])
+  @@index([messageId])
 }

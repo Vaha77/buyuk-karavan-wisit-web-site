@@ -1,0 +1,269 @@
+// Seh oldi-berdi: the "BK Sehdan oldi berdi" (SEH) and "Ucs Oldi berdi" (UCS) group messages → rows (SehItem).
+// The database and the AI come in as deps, so tests/seh-kirim.test.mjs runs it with mocks; lib/seh-kirim/bot.ts wires the real ones.
+import { timingSafeEqual } from "node:crypto";
+import type { PrismaClient } from "../../generated/prisma/client";
+
+export type Source = "SEH" | "UCS";
+export type Direction = "OUT" | "IN";
+export type Row = { docDate: Date; name: string; normName: string; qty: number; unit: string; direction: Direction; person: string | null };
+export type Parsed = { status: "OK" | "CHECK" | "SKIP"; items: Row[] };
+/** What the AI returns; every number is checked against the text before it is used. */
+export type AiRow = { date: string | null; name: string; qty: number | null; unit: string | null; direction: Direction | null; person: string | null };
+export const DEFAULT_CHATS = { SEH: "-4868250461", UCS: "-4458411457" } as const;
+
+const TZ = 5 * 3_600_000; // Tashkent
+const NL = "(?!\\p{L})"; // \b is ASCII-only in JS: the end of a (Cyrillic) word
+const MONTHS = ["yanvar|январ|янв", "fevral|феврал|фев", "mart|март", "aprel|апрел", "may|май|мая", "iyun|июн", "iyul|июл", "avgust|август", "sentabr|сентябр", "oktabr|октябр", "noyabr|ноябр", "dekabr|декабр"];
+const MONTH_RE = new RegExp(`^(\\d{1,2})\\s*-?\\s*(${MONTHS.join("|")})\\p{L}*\\s*:?`, "iu");
+// A numeric date only on its own line: "3/4 kran", "1.5 kvt nasos" are sizes.
+const DATE_RE = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\s*:?\s*$/;
+const AKA = "(?:aka|ака|opa|опа)";
+// Seh: "Abduvohit akadan oldim" → IN; "Abduvohit aka oldi", "Tohir akaga" → OUT. UCS: "Эшободдан келди/олдик" → IN; "Эшободга бердик" → OUT.
+const DIRECTIONS: Array<[RegExp, Direction]> = [
+  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)(?:dan|дан)\\s+(?:oldi|olib|keldi|олди|олиб|келди)\\p{L}*`, "iu"), "IN"],
+  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)(?:ga|га)\\s+(?:berdi|берди)\\p{L}*`, "iu"), "OUT"],
+  [new RegExp(`(\\p{L}+\\s+${AKA})\\s+(?:oldi|олди|olib ketdi|олиб кетди)${NL}`, "iu"), "OUT"],
+  [new RegExp(`(\\p{L}+\\s+${AKA})(?:ga|га)${NL}`, "iu"), "OUT"],
+];
+const PAREN_PERSON = new RegExp(`\\(\\s*(\\p{L}+\\s*${AKA})[^)]*\\)`, "iu");
+const UNIT = "ta|та|dona|дона|шт|sht|kg|кг|m|м|metr|метр";
+// The quantity is only the number after "=" or the last one before ta/dona/kg/m ("Truba 20 metr 5ta" → 5); "10G" stays in the name.
+const ITEM_EQ = new RegExp(`^(.+?)\\s*=\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:\\*\\s*[\\d.,]+)?\\s*(${UNIT})?${NL}\\.?\\s*(.*)$`, "iu");
+const ITEM_UNIT = new RegExp(`^(.+)\\s+(\\d+(?:[.,]\\d+)?)\\s*(${UNIT})${NL}\\.?\\s*(.*)$`, "iu");
+const ALIASES: Array<[RegExp, string]> = [
+  [/s[ao]l[ie]n[oa]i?d?y? kl[ao]p[ai]n/g, "solenoid klapan"],
+  [/\bbr ?\+ ?/g, "brilliant "],
+  [/havoli agr[ie]gat/g, "havo"],
+];
+
+/** The comparison key: lower case, one spelling of apostrophes / spaces, "fn siz" → "fnsiz", the alias map. */
+export function normName(name: string) {
+  let key = name.toLowerCase().replace(/[‘’`ʻʼ]/g, "'").replace(/ё/g, "е").replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
+  for (const [from, to] of ALIASES) key = key.replace(from, to);
+  return key.replace(/\s+/g, " ").replace(/[\s.,;:]+$/, "").trim();
+}
+
+const unitOf = (word: string | undefined, name: string) => {
+  const unit = (word ?? name.match(/,\s*(kg|кг|m|м)$/iu)?.[1] ?? "").toLowerCase();
+  return /^(kg|кг)$/.test(unit) ? "kg" : /^(m|м|metr|метр)$/.test(unit) ? "m" : "dona";
+};
+const person = (raw: string) => raw.replace(/\s+/g, " ").trim();
+/** Day `day.month` in Tashkent; the year of the message, or the one before when that date is well past the message. */
+export function dayOf(day: number, month: number, sentAt: Date) {
+  if (!(day >= 1 && day <= 31 && month >= 1 && month <= 12)) return null;
+  let year = new Date(sentAt.getTime() + TZ).getUTCFullYear();
+  if (Date.UTC(year, month - 1, day) - TZ > sentAt.getTime() + 7 * 86_400_000) year -= 1;
+  return new Date(Date.UTC(year, month - 1, day) - TZ);
+}
+
+/** The rule-based reader (and the AI's fallback): date lines, "nomi = 5ta" / "DD 160 A = 2*1581" rows, who took / gave. */
+export function parseText(text: string, sentAt: Date): Parsed {
+  const items: Row[] = [];
+  let date = sentAt, current: { direction: Direction; person: string | null } | null = null, pending: Row[] = [], unread = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim().replace(/^(?:[-•*–—]+|\d+[.)])\s+/, "");
+    if (!line) continue;
+    const numeric = line.match(DATE_RE), named = line.match(MONTH_RE);
+    const found = numeric ? dayOf(+numeric[1], +numeric[2], sentAt) : named ? dayOf(+named[1], MONTHS.findIndex(names => new RegExp(`^(${names})`, "iu").test(named[2])) + 1, sentAt) : null;
+    if (found) { date = found; line = line.slice((numeric ?? named)![0].length).trim(); if (!line) continue; }
+    let dir: { direction: Direction; person: string | null } | null = null, lead = false;
+    for (const [re, direction] of DIRECTIONS) {
+      const match = line.match(re);
+      // A phrase that opens the line ("Эшободга бердик: …") also covers the rows after it; one after the row only that row.
+      if (match) { dir = { direction, person: person(match[1]) }; lead = match.index === 0; line = line.replace(match[0], " ").replace(/^[\s:,-]+/, "").trim(); break; }
+    }
+    const paren = line.match(PAREN_PERSON);
+    if (paren) { const who = person(paren[1]); dir = dir ? { ...dir, person: dir.person ? `${dir.person} (${who})` : who } : { direction: "OUT", person: who }; line = line.replace(paren[0], " ").trim(); }
+    const match = line.match(ITEM_EQ) ?? line.match(ITEM_UNIT);
+    const name = match?.[1].replace(/[\s,;:-]+$/, "").trim();
+    if (!match || !name || !/\p{L}/u.test(name)) {
+      if (dir) { if (pending.length) { pending.forEach(item => Object.assign(item, dir)); pending = []; current = null; } else current = dir; }
+      else if (line.replace(/[\s:.,!-]+/g, "")) unread++;
+      continue;
+    }
+    const item: Row = { docDate: date, name, normName: normName(name), qty: Number(match[2].replace(",", ".")), unit: unitOf(match[3], name), direction: "OUT", person: null };
+    if (dir && lead) current = dir;
+    if (dir ?? current) Object.assign(item, dir ?? current); else pending.push(item);
+    items.push(item);
+  }
+  // Rows nobody was named for stay OUT (the usual case) but are marked for checking, as are lines that were not understood.
+  const status = !items.length || unread || pending.length || items.some(item => !(item.qty > 0) || !item.normName) ? "CHECK" : "OK";
+  return { status, items };
+}
+
+const QTY_RE = new RegExp(`=\\s*(\\d+(?:[.,]\\d+)?)|(\\d+(?:[.,]\\d+)?)\\s*(?:${UNIT})${NL}`, "giu");
+const quantities = (text: string) => new Set([...text.matchAll(QTY_RE)].map(match => Number((match[1] ?? match[2]).replace(",", "."))));
+/** AI rows checked against the text (a quantity not written after "=" / before a unit, an empty name → the rule reader is used instead). */
+export async function parseMessage(text: string, sentAt: Date, analyze?: (text: string) => Promise<AiRow[]>): Promise<Parsed> {
+  if (!analyze) return parseText(text, sentAt);
+  try {
+    const rows = await analyze(text), written = quantities(text), lower = text.toLowerCase();
+    if (!rows.length || rows.some(row => row.qty === null || !written.has(row.qty) || !(row.qty > 0) || !row.name.trim() || !lower.includes(row.name.trim().toLowerCase().split(/\s+/)[0]))) return parseText(text, sentAt);
+    const items = rows.map(row => {
+      const [day, month] = (row.date ?? "").split(/[./]/).map(Number);
+      return { docDate: dayOf(day, month, sentAt) ?? sentAt, name: row.name.trim(), normName: normName(row.name), qty: row.qty!, unit: unitOf(row.unit ?? undefined, row.name), direction: row.direction ?? "OUT" as const, person: row.person?.trim() || null };
+    });
+    return { status: rows.some(row => !row.direction) ? "CHECK" : "OK", items };
+  } catch {
+    return parseText(text, sentAt);
+  }
+}
+
+type SummaryRow = { source: Source; normName: string; name: string; qty: unknown; direction: Direction; kirimAt: Date | null; void?: boolean };
+/** "Oy yakuni" of one tab: OUT rows by name → Chiqdi / Kirim / Farq, the ones with a difference first. */
+export function summarize(rows: SummaryRow[], source: Source) {
+  const totals = new Map<string, { normName: string; name: string; out: number; kirim: number; diff: number }>();
+  for (const row of rows) {
+    if (row.source !== source || row.direction !== "OUT" || row.void) continue;
+    const total = totals.get(row.normName) ?? { normName: row.normName, name: row.name, out: 0, kirim: 0, diff: 0 };
+    total.out += Number(row.qty);
+    if (row.kirimAt) total.kirim += Number(row.qty);
+    total.diff = Math.round((total.out - total.kirim) * 1000) / 1000;
+    totals.set(row.normName, total);
+  }
+  return [...totals.values()].sort((a, b) => Number(b.diff > 0) - Number(a.diff > 0) || b.out - a.out || a.name.localeCompare(b.name));
+}
+
+type Db = Pick<PrismaClient, "siteSettings" | "sehMessage" | "sehItem" | "$transaction">;
+/** "Kirim qildim" / its undo; pressing twice changes nothing. */
+export const setKirim = (db: Pick<PrismaClient, "sehItem">, id: string, userId: string, on: boolean) => on
+  ? db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId } })
+  : db.sehItem.updateMany({ where: { id }, data: { kirimAt: null, kirimById: null } });
+
+type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
+export type SehUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage };
+
+const LABEL = { SEH: "BK Seh", UCS: "UCS" } as const;
+const stamp = (date: Date) => { const iso = new Date(date.getTime() + TZ).toISOString(); return `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}`; };
+const clip = (text: string) => text.length > 1500 ? `${text.slice(0, 1500)}…` : text;
+/** A Telegram API error: its description in `message`, `retryAfter` on 429. */
+type TgError = { message?: string; retryAfter?: number };
+
+export function createSehBot(deps: {
+  db: Db; secret: string | undefined; analyze?: (text: string) => Promise<AiRow[]>;
+  /** Telegram, used only for the owner's private chat (and forward/delete there); never sends to a group. */
+  tg?: (method: string, payload: Record<string, unknown>) => Promise<unknown>; siteUrl?: string; wait?: (ms: number) => Promise<unknown>;
+}) {
+  const { db } = deps;
+  const chats = async () => {
+    const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } });
+    const seh = settings?.sehChatId || DEFAULT_CHATS.SEH, ucs = settings?.ucsChatId || DEFAULT_CHATS.UCS, owner = settings?.sehOwnerChatId;
+    return { seh, ucs, owner: owner && owner !== seh && owner !== ucs ? owner : null, linkCode: settings?.sehLinkCode ?? null };
+  };
+  /** A notice to the Super Admin's private chat only; nothing when it is not linked. */
+  async function notify(text: string) {
+    const { owner } = await chats();
+    if (!deps.tg || !owner) return;
+    await deps.tg("sendMessage", { chat_id: owner, text, link_preview_options: { is_disabled: true } }).catch(error => console.error("Seh bot notice failed", { message: (error as TgError).message }));
+  }
+  async function save(source: Source, message: TgMessage, edited: boolean): Promise<"duplicate" | Parsed["status"]> {
+    const chatId = String(message.chat.id), key = { chatId_tgMessageId: { chatId, tgMessageId: message.message_id } };
+    const existing = await db.sehMessage.findUnique({ where: key, include: { items: true } });
+    if (existing && !edited) return "duplicate"; // a redelivered update / an imported one
+    const sentAt = new Date(message.date * 1000);
+    // Voice, photos, stickers, service messages: kept for the record, never read.
+    const parsed = message.text?.trim() ? await parseMessage(message.text, sentAt, deps.analyze) : { status: "SKIP" as const, items: [] };
+    const fields = { text: message.text ?? message.caption ?? "[matnsiz xabar]", parseStatus: parsed.status, editedAt: message.edit_date ? new Date(message.edit_date * 1000) : null };
+    // An edit finds each row's previous version (same name and quantity, same name, else the same place):
+    // its kirim mark stays while the quantity is the same, and a name fixed by hand (manualEdited) is kept.
+    const before = existing?.items ?? [], pool = [...before], dropped: typeof before = [];
+    const items = parsed.items.map((item, index) => {
+      let found = pool.findIndex(row => row.normName === item.normName && Number(row.qty) === item.qty && row.direction === item.direction);
+      if (found < 0) found = pool.findIndex(row => row.normName === item.normName && row.direction === item.direction);
+      if (found < 0) found = pool.indexOf(before[index]);
+      const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
+      if (prev?.kirimAt && !same) dropped.push(prev);
+      return { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}), source, kirimAt: same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null };
+    });
+    const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
+    if (!existing) {
+      try { await db.sehMessage.create({ data: { source, chatId, tgMessageId: message.message_id, author, sentAt, ...fields, items: { create: items } } }); }
+      catch (error) { if ((error as { code?: string })?.code !== "P2002") throw error; return edited ? save(source, message, true) : "duplicate"; }
+      return parsed.status;
+    }
+    // The old text is kept (prevText) in the same write that replaces it.
+    const changed = existing.text !== fields.text;
+    await db.$transaction([
+      db.sehItem.deleteMany({ where: { messageId: existing.id } }),
+      db.sehMessage.update({ where: { id: existing.id }, data: { ...fields, ...(changed ? { prevText: existing.text } : {}), items: { create: items } } }),
+    ]);
+    dropped.push(...pool.filter(row => row.kirimAt));
+    if (changed) await notify([
+      `✏️ ${existing.author ?? "—"} xabarni tahrirladi — ${LABEL[source]}`,
+      `📅 ${stamp(existing.sentAt)}`,
+      `Oldin: ${clip(existing.text)}`,
+      `Endi: ${clip(fields.text)}`,
+      dropped.length ? `⚠️ Kirim belgisi olib tashlandi: ${dropped.map(row => `${row.name} (${Number(row.qty)})`).join(", ")}` : "",
+      `🔗 ${deps.siteUrl ?? ""}/admin/seh-kirim?src=${source.toLowerCase()}&month=${new Date(existing.sentAt.getTime() + TZ).toISOString().slice(0, 7)}`,
+    ].filter(Boolean).join("\n"));
+    return parsed.status;
+  }
+
+  /** Webhook: wrong secret → 401; a chat other than the two groups → 200 and nothing; `run` goes to after(). */
+  async function receive(secretHeader: string | null, update: SehUpdate | null): Promise<{ status: number; run?: () => Promise<unknown> }> {
+    const expected = Buffer.from(deps.secret ?? ""), actual = Buffer.from(secretHeader ?? "");
+    if (!expected.length || expected.length !== actual.length || !timingSafeEqual(expected, actual)) return { status: 401 };
+    const message = update?.message ?? update?.edited_message;
+    if (!message?.chat || typeof message.message_id !== "number") return { status: 200 };
+    // Private chat: only "/start <one-time code>" from the site's "Shaxsiy xabarni ulash"; anyone else gets no answer.
+    if (message.chat.type === "private") return { status: 200, run: update?.message?.text?.startsWith("/start ") ? () => link(message) : undefined };
+    const chat = String(message.chat.id), { seh, ucs } = await chats();
+    // One chat set for both would put UCS rows under Seh: nothing is saved until the settings are fixed.
+    const source: Source | null = seh === ucs ? null : chat === seh ? "SEH" : chat === ucs ? "UCS" : null;
+    if (!source) return { status: 200 };
+    return { status: 200, run: () => save(source, message, !update!.message) };
+  }
+
+  /** "Telegram tarixini yuklash": [{ source, tgMessageId, author, sentAt, text }] through the webhook's own save, 8 at a time.
+   *  Stored under the group's chat ID, so a later edited_message of the same message updates it. */
+  async function importHistory(entries: unknown) {
+    const result = { added: 0, duplicate: 0, check: 0, invalid: 0 }, { seh, ucs } = await chats();
+    const list = Array.isArray(entries) ? entries as Array<Record<string, unknown>> : [];
+    if (seh === ucs) return { ...result, invalid: list.length }; // the two sources would share one chat ID
+    for (let start = 0; start < list.length; start += 8) await Promise.all(list.slice(start, start + 8).map(async entry => {
+      const sentAt = Date.parse(String(entry?.sentAt)), id = Number(entry?.tgMessageId);
+      if ((entry?.source !== "SEH" && entry?.source !== "UCS") || !Number.isInteger(id) || id <= 0 || !Number.isFinite(sentAt) || typeof entry.text !== "string") { result.invalid++; return; }
+      const status = await save(entry.source, { message_id: id, date: Math.floor(sentAt / 1000), chat: { id: Number(entry.source === "SEH" ? seh : ucs) }, from: { first_name: typeof entry.author === "string" ? entry.author.slice(0, 100) : undefined }, text: entry.text.slice(0, 4000) }, false);
+      if (status === "duplicate") result.duplicate++; else { result.added++; if (status === "CHECK") result.check++; }
+    }));
+    if (!Array.isArray(entries)) result.invalid++;
+    return result;
+  }
+
+  async function link(message: TgMessage) {
+    const code = message.text!.split(/\s+/)[1], { linkCode } = await chats();
+    if (!code || !linkCode || code !== linkCode || !message.from?.id) return;
+    await db.siteSettings.update({ where: { id: "global" }, data: { sehOwnerChatId: String(message.from.id), sehLinkCode: null } });
+    await notify("✅ Ulandi: Seh va UCS guruhlaridagi tahrir va o‘chirishlar shu yerga keladi.");
+  }
+
+  /** Daily cron: Telegram says nothing about deletions, so each message of the last 30 days is forwarded to the owner
+   *  (silently, the copy deleted at once). "message to forward not found" → void + deletedAt + a notice; any other error marks nothing. */
+  async function checkDeleted(budgetMs = 250_000) {
+    const { owner } = await chats(), result = { checked: 0, deleted: 0 }, started = Date.now();
+    if (!deps.tg || !owner) return result;
+    const messages = await db.sehMessage.findMany({ where: { void: false, sentAt: { gte: new Date(started - 30 * 86_400_000) } }, orderBy: { sentAt: "asc" }, select: { id: true, source: true, chatId: true, tgMessageId: true, author: true, sentAt: true, text: true } });
+    for (const message of messages) {
+      if (Date.now() - started > budgetMs) break;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const copy = await deps.tg("forwardMessage", { chat_id: owner, from_chat_id: message.chatId, message_id: message.tgMessageId, disable_notification: true }) as { message_id: number };
+          await deps.tg("deleteMessage", { chat_id: owner, message_id: copy.message_id }).catch(() => undefined);
+        } catch (error) {
+          const { message: description = "", retryAfter } = error as TgError;
+          if (retryAfter && attempt < 2) { await (deps.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms))))(retryAfter * 1000); continue; }
+          if (/message to forward not found/i.test(description)) {
+            await db.sehMessage.update({ where: { id: message.id }, data: { void: true, deletedAt: new Date() } });
+            result.deleted++;
+            await notify([`🗑 ${message.author ?? "—"} xabarni o‘chirdi — ${LABEL[message.source]}`, `📅 ${stamp(message.sentAt)}`, `Matn edi: ${clip(message.text)}`, "Saytda “o‘chirilgan” deb belgilandi"].join("\n"));
+          }
+        }
+        break;
+      }
+      result.checked++;
+    }
+    return result;
+  }
+
+  return { receive, importHistory, checkDeleted };
+}
