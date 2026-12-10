@@ -24,7 +24,7 @@ test("parser: 5 real messages → rows, quantities, direction, date", () => {
   // "(Tohir akaga)" names only its own row; the next one waits for "Abduvohit aka oldi".
   parsed = core.parseText("21.11\nBr+15G uzi = 1ta (Tohir akaga)\nImperial 10G E uzi = 1ta\nAbduvohit aka oldi", at("2026-11-21T08:47:00Z"));
   assert.deepEqual(brief(parsed), [["2026-11-21", "Br+15G uzi", 1, "dona", "OUT", "Tohir aka"], ["2026-11-21", "Imperial 10G E uzi", 1, "dona", "OUT", "Abduvohit aka"]]);
-  assert.equal(parsed.items[0].normName, "brilliant 15g uzi");
+  assert.equal(parsed.items[0].normName, "brilliant15guzi");
 
   // "akadan oldim": the seh took it from us → IN; kg rows.
   parsed = core.parseText("Truba f22, kg = 18.25\nPripoy = 5,7 kg\nAbduvohit akadan oldim", at("2026-11-04T07:00:00Z"));
@@ -40,8 +40,13 @@ test("parser: 5 real messages → rows, quantities, direction, date", () => {
 test("parser: unread lines / no person → CHECK; aliases; a date of last year", () => {
   assert.equal(core.parseText("Imperial 10G = 2ta", at("2026-11-01T06:00:00Z")).status, "CHECK");
   assert.equal(core.parseText("salom, ertaga kelaman", at("2026-11-01T06:00:00Z")).status, "CHECK");
-  assert.equal(core.normName("Salinoy  klapin 1/2"), "solenoid klapan 1/2");
-  assert.equal(core.normName("Havoli agrigat 10G"), "havo 10g");
+  assert.equal(core.normName("Salinoy  klapin 1/2"), "solenoidklapan1/2");
+  assert.equal(core.normName("Havoli agrigat 10G"), "havo10g");
+  for (const [a, b] of [["DD-160A", "DD 160 A"], ["DD-60A", "DD 60 A"], ["ДД 160 А", "DD_160A"], ["Imperial 10G E uzi.", "imperial 10g e-uzi"]]) assert.equal(core.normName(a), core.normName(b), a);
+  assert.notEqual(core.normName("DD 160 A"), core.normName("DD 60 A"));
+  // No space between the number and the unit, "aka dan oldim" → IN.
+  assert.deepEqual(brief(core.parseText("03.12\nTruba f12 =1.775kg abduvohid aka dan oldim", at("2026-12-03T06:00:00Z"))), [["2026-12-03", "Truba f12", 1.775, "kg", "IN", "abduvohid aka"]]);
+  assert.equal(core.parseText("03.12\nTruba f12 =1.775kg abduvohid aka dan oldim", at("2026-12-03T06:00:00Z")).status, "OK");
   assert.equal(day(core.parseText("30.12\nA1 = 1ta\nTohir aka oldi", at("2027-01-02T06:00:00Z")).items[0].docDate), "2026-12-30");
   // Sizes are not dates; "Tohir aka berdi" names Tohir aka.
   const sizes = core.parseText("3/4 kran = 5ta\nTohir akaga berdim", at("2026-11-20T06:00:00Z"));
@@ -63,6 +68,8 @@ function fakeDb(settings = {}) {
   settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
   const sehItem = {
     deleteMany: async ({ where }) => { for (let i = items.length - 1; i >= 0; i--) if (items[i].messageId === where.messageId) items.splice(i, 1); },
+    findMany: async () => items,
+    update: async ({ where, data }) => Object.assign(items.find(row => row.id === where.id), data),
     updateMany: async ({ where, data }) => { const rows = items.filter(row => row.id === where.id && (!("kirimAt" in where) || row.kirimAt === where.kirimAt)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
   };
   const addItems = (messageId, create) => create.forEach(item => items.push({ id: `i${items.length + 1}`, messageId, ...item }));
@@ -72,7 +79,7 @@ function fakeDb(settings = {}) {
       findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
       create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
       update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); if (nested) addItems(row.id, nested.create); return row; },
-      findMany: async () => messages.filter(m => !m.void),
+      findMany: async ({ where }) => messages.filter(m => !m.void && (!where.parseStatus || m.parseStatus === where.parseStatus)),
     },
     sehItem,
     $transaction: async operations => Promise.all(operations),
@@ -256,4 +263,19 @@ test("/start: only with the one-time code; a stranger or no code links nothing a
   assert.deepEqual(calls.map(call => [call.method, call.chat_id]), [["sendMessage", "42"]]);
   await start("/start abc123", 99); // the code works once
   assert.equal(db.siteSettings.settings.sehOwnerChatId, "42");
+});
+
+test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a second run changes nothing", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  await deliver(bot, update(-4868250461, "03.12\nTruba f12 =1.775kg abduvohid aka dan oldim"));
+  await deliver(bot, update(-4868250461, "DD-160A = 1ta\nTohir aka oldi", { message_id: 8 }));
+  // As the old parser left them: the Truba row CHECK / OUT (already marked), the DD row with the old key.
+  Object.assign(messages[0], { parseStatus: "CHECK" });
+  Object.assign(items[0], { direction: "OUT", normName: "truba f12" });
+  items[1].normName = "dd-160a";
+  await core.setKirim(db, items[0].id, "boss", true);
+  assert.deepEqual(await bot.renormalize(), { reparsed: 1, renamed: 1 });
+  assert.deepEqual(items.map(item => [item.normName, item.direction, item.qty, !!item.kirimAt]), [["dd160a", "OUT", 1, false], ["trubaf12", "IN", 1.775, true]]);
+  assert.equal(messages[0].parseStatus, "OK");
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0 });
 });

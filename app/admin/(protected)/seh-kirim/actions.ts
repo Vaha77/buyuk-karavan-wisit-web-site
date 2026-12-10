@@ -76,3 +76,11 @@ export async function linkOwnerAction() {
   await getDb().siteSettings.upsert({ where: { id: "global" }, create: { id: "global", sehLinkCode: code }, update: { sehLinkCode: code } });
   redirect("/admin/seh-kirim?link=1");
 }
+
+/** "Nomlarni qayta hisoblash": re-reads the "tekshirish" messages and recomputes every row's normName (safe to press again). */
+export async function renormalizeAction() {
+  await requireRole("SUPER_ADMIN");
+  const { reparsed, renamed } = await sehBot().renormalize();
+  done();
+  redirect(`/admin/seh-kirim?renorm=${reparsed}-${renamed}`);
+}

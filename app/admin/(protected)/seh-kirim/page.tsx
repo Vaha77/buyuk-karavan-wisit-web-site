@@ -4,13 +4,13 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { DEFAULT_CHATS, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
-import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
 // "Telegram tarixini yuklash" reads every message (AI, 8 at a time) inside its server action.
 export const maxDuration = 300;
-type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string };
+type Search = { src?: string; month?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -41,6 +41,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     <h1>{tab.label} — oldi-berdi</h1>
     <p className="sk-sub">Faqat {tab.group} guruhidan · sariq qator — hali kirim qilinmagan</p>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
+    {/^\d+-\d+$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.</p>}
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     <nav className="sk-bar" aria-label="Filtrlar">
       {(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}
@@ -108,6 +109,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       <p>Shaxsiy xabar (tahrir / o‘chirish): {settings?.sehOwnerChatId ? <b>Ulangan ✓</b> : "ulanmagan"}</p>
       {search.link && settings?.sehLinkCode && <p className="sk-note">Telegram’da oching: <a href={`https://t.me/krimchiqimyordamchibot?start=${settings.sehLinkCode}`}>t.me/krimchiqimyordamchibot</a> yoki botga yozing: <code>/start {settings.sehLinkCode}</code></p>}
       <form action={linkOwnerAction}><button type="submit" className="sk-link">Shaxsiy xabarni ulash</button></form>
+      <form action={renormalizeAction}><button type="submit" className="sk-link">Nomlarni qayta hisoblash (tekshirish xabarlarini qayta o‘qish)</button></form>
       <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
     </details>
   </div>;
