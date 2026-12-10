@@ -359,7 +359,9 @@ test("kirim with a price: 0 / empty / text → nothing saved; 1450 × 1 → sum 
   assert.deepEqual(items.map(item => [item.qty, item.kirimAt, item.kirimPrice, item.kirimSum]), [[1, null, null, null], [3, null, null, null]]);
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
   assert.match(actions, /setKirim\(getDb\(\), text\(form, "id"\), user\.id, text\(form, "on"\) === "1", text\(form, "price"\)\)/);
-  assert.match(await source("app/admin/(protected)/seh-kirim/page.tsx"), /<input name="price" type="number"/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), /<input name="price" type="number"/);
+  const page = await source("app/admin/(protected)/seh-kirim/page.tsx");
+  assert.match(page, /query\(\{ view: "stat" \}\)[\s\S]*\{stat \? <>[\s\S]*<SehStats source=\{source\} period=\{search\.period \?\? "month"\} query=\{\{ src: tabKey, view: "stat"/);
 });
 
 function statsDb(rows) {
@@ -404,4 +406,28 @@ test("sehStats: 20G 5 + 4 (two brands) and 20Z 3 → hp 20 G=9 Z=3; kirim sums, 
   const ucs = await core.sehStats(statsDb(rows), { source: "UCS", ...period });
   assert.deepEqual([ucs.motors, ucs.kirimSum.current, ucs.out.qty, ucs.kirimSum.change], [[{ hp: 20, G: 50, Z: 0 }], 500, 50, null]);
   assert.match(await source("lib/seh-kirim/queries.ts"), /export \{ sehStats \} from "\.\/core"/);
+});
+
+test("statsRange: Tashkent months — joriy oy, oldingi oy, 3 oy, yil — each with the equal span before it", () => {
+  const iso = range => [range.from, range.to, range.prevFrom, range.prevTo].map(date => date.toISOString());
+  const t = month => `${month}T19:00:00.000Z`; // Tashkent midnight of the 1st = 19:00 UTC the day before
+  const now = at("2026-12-31T20:00:00Z"); // already 1 January 2027 in Tashkent
+  assert.deepEqual([core.statsRange("month", now).month, iso(core.statsRange("month", now))], [0, [t("2026-12-31"), t("2027-01-31"), t("2026-11-30"), t("2026-12-31")]]);
+  const dec = at("2026-12-10T06:00:00Z");
+  assert.deepEqual(iso(core.statsRange(undefined, dec)), [t("2026-11-30"), t("2026-12-31"), t("2026-10-31"), t("2026-11-30")]);
+  assert.deepEqual([core.statsRange("junk", dec).period, core.statsRange("month", dec).until, core.statsRange("prev", dec).until.toISOString()], ["month", dec, t("2026-11-30")]);
+  assert.deepEqual(iso(core.statsRange("prev", dec)), [t("2026-10-31"), t("2026-11-30"), t("2026-09-30"), t("2026-10-31")]);
+  assert.deepEqual(iso(core.statsRange("3m", dec)), [t("2026-09-30"), t("2026-12-31"), t("2026-06-30"), t("2026-09-30")]);
+  assert.deepEqual(iso(core.statsRange("year", dec)), [t("2025-12-31"), t("2026-12-31"), t("2024-12-31"), t("2025-12-31")]);
+  assert.deepEqual(iso(core.statsRange("prev", at("2026-01-15T06:00:00Z"))).slice(0, 2), [t("2025-11-30"), t("2025-12-31")]);
+});
+
+test("Statistika view: SehStats reads sehStats with statsRange, keeps the other query params, animates only without reduced motion", async () => {
+  const stats = await source("app/admin/(protected)/seh-kirim/stats.tsx"), motion = await source("app/admin/(protected)/seh-kirim/stats-charts.tsx");
+  assert.match(stats, /export async function SehStats\(\{ source, period, query = \{\} \}: \{ source: Source; period: string; query\?: Record<string, string> \}\)/);
+  assert.match(stats, /await sehStats\(getDb\(\), \{ source, from: range\.from, to: range\.to, prevFrom: range\.prevFrom, prevTo: range\.prevTo, kind \}\)/);
+  assert.match(stats, /new URLSearchParams\(\{ \.\.\.query, period: range\.period, kind, \.\.\.patch \}\)/);
+  assert.match(stats, /#7CC7FF|className=\{type === "G" \? "g" : "z"\}/);
+  assert.match(motion, /^"use client";/);
+  assert.match(motion, /if \(!root \|\| reducedMotion\(\)\) return;/);
 });

@@ -181,7 +181,18 @@ export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, us
   return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum } });
 }
 
-type StatsKind = "all" | "AGREGAT" | "KOMPRESSOR";
+export type StatsKind = "all" | "AGREGAT" | "KOMPRESSOR";
+export type StatsPeriod = "month" | "prev" | "3m" | "year";
+/** Statistika period in Tashkent months: joriy oy / oldingi oy / 3 oy (this + 2 before) / yil; prev* = the equal span right before.
+ *  `month` = the current Tashkent month (0–11) for the labels; `until` = min(to, now) for the daily chart; an unknown period means "month". */
+export function statsRange(raw: string | undefined, now = new Date()) {
+  const period: StatsPeriod = raw === "prev" || raw === "3m" || raw === "year" ? raw : "month";
+  const local = new Date(now.getTime() + TZ), year = local.getUTCFullYear(), month = local.getUTCMonth();
+  const at = (months: number) => new Date(Date.UTC(year, months, 1) - TZ); // Date.UTC rolls month -1 / 12 over the year
+  const [start, span] = { month: [month, 1], prev: [month - 1, 1], "3m": [month - 2, 3], year: [0, 12] }[period];
+  const to = at(start + span);
+  return { period, month, from: at(start), to, prevFrom: at(start - span), prevTo: at(start), until: new Date(Math.min(to.getTime(), now.getTime())) };
+}
 const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
 /** Statistika of one source (Seh and UCS never mix; deleted messages left out): kirim sums by kirimAt, the rest from OUT rows
  *  by docDate. Motors group by HP + G/Z whatever the brand; `kind` filters motors / other / top3 only. */
