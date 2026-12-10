@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site-url";
-import { classifyUnit, normName, setKirim } from "@/lib/seh-kirim/core";
+import { countedName, normName, rowFields, setKirim } from "@/lib/seh-kirim/core";
 import { sehBot, sehSecret, sehTg } from "@/lib/seh-kirim/bot";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
@@ -22,11 +22,11 @@ export async function toggleKirimAction(form: FormData) {
 export async function editItemAction(form: FormData) {
   await requireRole("SUPER_ADMIN");
   const name = text(form, "name").slice(0, 200), qty = Number(text(form, "qty").replace(",", "."));
-  const item = await getDb().sehItem.findUnique({ where: { id: text(form, "id") }, select: { id: true, qty: true, messageId: true } });
+  const item = await getDb().sehItem.findUnique({ where: { id: text(form, "id") }, select: { id: true, qty: true, messageId: true, source: true, isReturn: true, party: true, partyNote: true } });
   if (!item || !name || !(qty > 0 && qty < 1e9)) return;
   const changed = Number(item.qty) !== qty;
   await getDb().$transaction([
-    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), ...classifyUnit(name), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } : {}) } }),
+    getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), ...rowFields(item.source, { ...item, name, counted: countedName(name) }), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null } : {}) } }),
     getDb().sehMessage.update({ where: { id: item.messageId }, data: { parseStatus: "OK" } }),
   ]);
   done();
@@ -58,15 +58,24 @@ export async function connectBotAction() {
   redirect(`/admin/seh-kirim?bot=${result}`);
 }
 
-/** "Telegram tarixini yuklash": a JSON file read by the webhook's own parser and save; re-uploading skips what is already in. */
-export async function importHistoryAction(form: FormData) {
+/** "Telegram tarixini yuklash", one batch (≤ 100 messages; the page sends the file in batches and shows the progress):
+ *  the webhook's own parser and save; re-uploading skips what is already in. historical → rows saved as already kirim. */
+export async function importHistoryBatchAction(entries: unknown, historical: boolean) {
   await requireRole("SUPER_ADMIN");
-  const file = form.get("file");
-  let entries: unknown = null;
-  try { entries = file instanceof File && file.size ? JSON.parse(await file.text()) : null; } catch { /* reported as invalid */ }
-  const { added, duplicate, check, invalid } = await sehBot().importHistory(entries);
+  if (!Array.isArray(entries) || entries.length > 100) return { added: 0, duplicate: 0, check: 0, invalid: 1 };
+  const result = await sehBot().importHistory(entries, historical === true);
   done();
-  redirect(`/admin/seh-kirim?import=${[added, duplicate, check, invalid].join("-")}`);
+  return result;
+}
+
+/** One-off "<sana> gacha … tarixiy": open rows before that Tashkent day → historical, kirimAt = docDate (pressing again changes nothing). */
+export async function markHistoricalAction(before: string) {
+  await requireRole("SUPER_ADMIN");
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(before) ? new Date(`${before}T00:00:00+05:00`) : null;
+  if (!until || Number.isNaN(until.getTime())) return 0;
+  const count = await getDb().$executeRaw`UPDATE "SehItem" SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < ${until}`;
+  done();
+  return count;
 }
 
 /** "Shaxsiy xabarni ulash": a one-time code; the bot links the chat that sends "/start <code>" (lib/seh-kirim/core.ts). */

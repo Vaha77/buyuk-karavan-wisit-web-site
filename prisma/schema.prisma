@@ -2294,7 +2294,8 @@ model SehMessage {
   id          String         @id @default(cuid())
   source      SehSource
   chatId      String         @db.VarChar(32)
-  tgMessageId Int
+  // BigInt: Telegram ids can pass 2^31 (supergroups / exports).
+  tgMessageId BigInt
   author      String?
   sentAt      DateTime
   text        String
@@ -2334,6 +2335,17 @@ model SehItem {
   motorHp   Int?
   motorType String?      @db.VarChar(1)
   unitKind  String       @default("QISM") @db.VarChar(10)
+  // historical: an old history row marked kirim on import (no price, never "kirim qilinmagan"); isReturn: "qaytarib" (minus in stats);
+  // counted=false: not a unit sold (kompressorsiz, oil, a "$" price line). UCS: family DD/DJ/FN/FNV + size + variant ("DD-160A"),
+  // party DOKON/ADHAM/AKRAMJON/BOSITXON/SEH from the section header, partyNote the name in "(…)".
+  historical   Boolean   @default(false)
+  isReturn     Boolean   @default(false)
+  counted      Boolean   @default(true)
+  family       String?   @db.VarChar(3)
+  modelSize    Int?
+  modelVariant String?   @db.VarChar(1)
+  party        String?   @db.VarChar(12)
+  partyNote    String?   @db.VarChar(60)
 
   @@index([source, docDate])
   @@index([source, kirimAt])

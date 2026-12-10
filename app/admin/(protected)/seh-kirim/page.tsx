@@ -6,16 +6,17 @@ import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize,
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
 import { StatCounter } from "@/components/ui/aurora";
-import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, voidMessageAction } from "./actions";
+import { connectBotAction, editItemAction, linkOwnerAction, renormalizeAction, saveChatsAction, voidMessageAction } from "./actions";
+import { HistoryImport } from "./import-form";
 import { KirimForm } from "./kirim-form";
 import { SehSearch } from "./search";
 import { SehStats } from "./stats";
 import "./seh-kirim.css";
 
 export const metadata: Metadata = { title: "Seh oldi-berdi — Admin | BUYUK KARAVAN" };
-// "Telegram tarixini yuklash" reads every message (AI, 8 at a time) inside its server action.
+// "Telegram tarixini yuklash" reads up to 100 messages per server action call (AI, 8 at a time).
 export const maxDuration = 300;
-type Search = { q?: string; src?: string; month?: string; status?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string; view?: string; period?: string; kind?: string };
+type Search = { q?: string; src?: string; month?: string; status?: string; pending?: string; name?: string; bot?: string; import?: string; link?: string; renorm?: string; view?: string; period?: string; kind?: string; variant?: string; from?: string; to?: string };
 
 const TABS = { seh: { source: "SEH", label: "Ikromjon seh", group: "BK Seh", who: "Kim oldi" }, ucs: { source: "UCS", label: "UCS", group: "UCS", who: "Kimga" } } as const;
 const MONTH_NAMES = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -60,7 +61,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     {stat ? <>
       <nav className="sk-bar" aria-label="Filtrlar">{tabs}</nav>
-      <SehStats source={source} period={search.period ?? "month"} query={{ src: tabKey, view: "stat", ...(search.kind ? { kind: search.kind } : {}) }}/>
+      <SehStats source={source} period={search.period ?? "month"} query={{ src: tabKey, view: "stat", kind: search.kind, variant: search.variant, from: search.from, to: search.to }}/>
     </> : <>
     <nav className="sk-kpis" aria-label="Holat">
       <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
@@ -123,10 +124,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
         <label>UCS chat ID <input name="ucs" defaultValue={settings?.ucsChatId ?? ""} placeholder={DEFAULT_CHATS.UCS}/></label>
         <button type="submit">Saqlash</button>
       </form>
-      <form action={importHistoryAction} className="sk-edit">
-        <label>Telegram tarixini yuklash (JSON: source, tgMessageId, author, sentAt, text) <input type="file" name="file" accept=".json,application/json" required/></label>
-        <button type="submit">Yuklash</button>
-      </form>
+      <HistoryImport/>
       <p>Shaxsiy xabar (tahrir / o‘chirish): {settings?.sehOwnerChatId ? <b>Ulangan ✓</b> : "ulanmagan"}</p>
       {search.link && settings?.sehLinkCode && <p className="sk-note">Telegram’da oching: <a href={`https://t.me/krimchiqimyordamchibot?start=${settings.sehLinkCode}`}>t.me/krimchiqimyordamchibot</a> yoki botga yozing: <code>/start {settings.sehLinkCode}</code></p>}
       <form action={linkOwnerAction}><button type="submit" className="sk-link">Shaxsiy xabarni ulash</button></form>

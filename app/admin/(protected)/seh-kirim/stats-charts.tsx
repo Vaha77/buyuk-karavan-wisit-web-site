@@ -1,21 +1,23 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { countUp, gsap, reducedMotion } from "@/lib/motion";
+import { countUp, gsap, reducedMotion, rowsIn } from "@/lib/motion";
 
-/** Put at the end of SehStats (keyed by period/kind): bars grow from the bottom, the line draws, numbers count up, TOP-3 staggers. */
+/** Put at the end of SehStats (keyed by tab/period/filter): cards stagger in, bars grow, lines draw, numbers count up, table rows slide in. */
 export function StatsMotion() {
   const mark = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const root = mark.current?.parentElement;
     if (!root || reducedMotion()) return;
     countUp(root);
-    const bars = root.querySelectorAll("[data-bar]"), line = root.querySelector("[data-line]"), top = root.querySelectorAll("[data-top]");
+    rowsIn(root, ".st-table tbody tr, .st-heat tbody tr");
+    const all = (selector: string) => [...root.querySelectorAll(selector)];
+    const cards = all("[data-card]"), bars = all("[data-bar]"), hbars = all("[data-hbar]"), lines = all("[data-line]"), values = all("[data-val]");
     const tweens = [
-      bars.length && gsap.from(bars, { scaleY: 0, transformOrigin: "50% 100%", duration: .7, stagger: .04, ease: "power3.out" }),
-      bars.length && gsap.from(root.querySelectorAll("[data-val]"), { opacity: 0, duration: .4, delay: .5, stagger: .04 }),
-      line && gsap.fromTo(line, { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.2, ease: "power2.out", clearProps: "strokeDasharray,strokeDashoffset" }),
-      line && gsap.from(root.querySelector("[data-area]"), { opacity: 0, duration: .8, delay: .5 }),
-      top.length && gsap.from(top, { y: 16, opacity: 0, duration: .5, stagger: .1, delay: .4, ease: "power3.out", clearProps: "transform,opacity" }),
+      cards.length && gsap.fromTo(cards, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: .55, stagger: .06, ease: "power3.out", clearProps: "transform,opacity" }),
+      bars.length && gsap.from(bars, { scaleY: 0, transformOrigin: "50% 100%", duration: .7, stagger: .03, delay: .2, ease: "power3.out" }),
+      values.length && gsap.from(values, { opacity: 0, duration: .4, delay: .7, stagger: .03 }),
+      hbars.length && gsap.from(hbars, { scaleX: 0, transformOrigin: "0% 50%", duration: .8, stagger: .05, delay: .2, ease: "power3.out" }),
+      lines.length && gsap.fromTo(lines, { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.2, stagger: .2, delay: .2, ease: "power2.out", clearProps: "strokeDasharray,strokeDashoffset" }),
     ];
     return () => { for (const tween of tweens) if (tween) tween.revert(); };
   }, []);

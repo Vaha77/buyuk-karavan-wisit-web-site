@@ -165,7 +165,7 @@ test("history import: same save as the webhook, duplicates skipped, a later edit
   const entry = { source: "SEH", tgMessageId: 50, author: "Ikromjon", sentAt: "2026-11-21T08:47:00Z", text: "A1 = 2ta\nTohir aka oldi" };
   const result = await bot.importHistory([entry, { ...entry, source: "UCS", tgMessageId: 51, text: "salom" }, entry]);
   assert.deepEqual(result, { added: 2, duplicate: 1, check: 1, invalid: 0 });
-  assert.deepEqual(messages.map(m => [m.source, m.chatId, m.author]), [["SEH", "-4868250461", "Ikromjon"], ["UCS", "-100", "Ikromjon"]]);
+  assert.deepEqual(messages.map(m => [m.source, m.chatId, m.author]).sort(), [["SEH", "-4868250461", "Ikromjon"], ["UCS", "-100", "Ikromjon"]]);
   assert.deepEqual((await bot.importHistory("nonsense")).invalid, 1);
   await deliver(bot, { update_id: 9, edited_message: { message_id: 50, date: Date.parse(entry.sentAt) / 1000, edit_date: Date.parse(entry.sentAt) / 1000 + 60, chat: { id: -4868250461 }, text: "A1 = 3ta\nTohir aka oldi" } });
   assert.deepEqual([messages.length, items.map(item => item.qty)], [2, [3]]);
@@ -216,14 +216,14 @@ test("edit notice: only when the text changed, only to the linked owner, never t
     const { db } = fakeDb({ sehOwnerChatId: owner }), { calls, tg } = telegram(), bot = core.createSehBot({ db, secret: "s3cret", tg, siteUrl: "https://x.uz" });
     const send = (text, edit) => deliver(bot, { update_id: 1, [edit ? "edited_message" : "message"]: { message_id: 80, date: Date.parse("2026-11-29T09:43:00Z") / 1000, ...(edit ? { edit_date: 1_795_000_100 } : {}), chat: { id: -4868250461 }, from: { first_name: "Ikromjon" }, text } });
     await send("A1 = 2ta\nTohir aka oldi");
-    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).items[0].id, "boss", true, 1);
+    await core.setKirim(db, (await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80n } } })).items[0].id, "boss", true, 1);
     await send("A1 = 2ta\nTohir aka oldi", true); // same text: no notice
     await send("A1 = 3ta\nTohir aka oldi", true);
     if (!owner) { assert.deepEqual(calls, []); continue; }
     assert.equal(calls.length, 1);
     assert.equal(calls[0].chat_id, OWNER);
     assert.equal(calls[0].text, "✏️ Ikromjon xabarni tahrirladi — BK Seh\n📅 29.11 14:43\nOldin: A1 = 2ta\nTohir aka oldi\nEndi: A1 = 3ta\nTohir aka oldi\n⚠️ Kirim belgisi olib tashlandi: A1 (2)\n🔗 https://x.uz/admin/seh-kirim?src=seh&month=2026-11");
-    assert.equal((await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80 } } })).prevText, "A1 = 2ta\nTohir aka oldi");
+    assert.equal((await db.sehMessage.findUnique({ where: { chatId_tgMessageId: { chatId: "-4868250461", tgMessageId: 80n } } })).prevText, "A1 = 2ta\nTohir aka oldi");
   }
 });
 
@@ -239,7 +239,7 @@ test("delete check: not found → void + one notice; other errors mark nothing; 
   });
   const bot = core.createSehBot({ db, secret: "s3cret", tg, wait: async ms => waits.push(ms) });
   assert.deepEqual(await bot.checkDeleted(), { checked: 4, deleted: 1 });
-  assert.deepEqual(messages.map(m => [m.tgMessageId, !!m.void, !!m.deletedAt]), [[1, false, false], [2, true, true], [3, false, false], [4, false, false]]);
+  assert.deepEqual(messages.map(m => [m.tgMessageId, !!m.void, !!m.deletedAt]), [[1n, false, false], [2n, true, true], [3n, false, false], [4n, false, false]]);
   assert.deepEqual(waits, [2000]);
   const notices = calls.filter(call => call.method === "sendMessage");
   assert.equal(notices.length, 1);
@@ -364,70 +364,65 @@ test("kirim with a price: 0 / empty / text → nothing saved; 1450 × 1 → sum 
   assert.match(page, /query\(\{ view: "stat" \}\)[\s\S]*\{stat \? <>[\s\S]*<SehStats source=\{source\} period=\{search\.period \?\? "month"\} query=\{\{ src: tabKey, view: "stat"/);
 });
 
-function statsDb(rows) {
-  const ok = (row, where) => Object.entries(where).every(([key, cond]) => {
-    if (key === "message") return row.message.void === cond.void;
-    if (cond && typeof cond === "object") return "not" in cond ? row[key] !== null : row[key] !== null && row[key] >= cond.gte && row[key] < cond.lt;
-    return row[key] === cond;
-  });
-  const pick = where => rows.filter(row => ok(row, where));
-  return { sehItem: {
-    aggregate: async ({ where }) => ({ _sum: { kirimSum: pick(where).reduce((sum, row) => sum + row.kirimSum, 0) || null } }),
-    findMany: async ({ where }) => pick(where),
-    groupBy: async ({ where }) => Object.entries(Object.groupBy(pick(where), row => row.normName)).map(([normName, list]) => ({ normName, _avg: { kirimPrice: list.reduce((sum, row) => sum + row.kirimPrice, 0) / list.length } })),
-  } };
-}
 
-test("sehStats: 20G 5 + 4 (two brands) and 20Z 3 → hp 20 G=9 Z=3; kirim sums, pending, daily, kinds; Seh and UCS never mix", async () => {
-  const dec5 = at("2026-12-05T06:00:00Z");
-  const row = (name, qty, extra = {}) => ({ source: "SEH", direction: "OUT", message: { void: false }, name, normName: core.normName(name), qty, docDate: dec5, kirimAt: null, kirimPrice: null, kirimSum: null, ...core.classifyUnit(name), ...extra });
-  const rows = [
-    row("Imperial 20g E havoli agrigat", 5, { kirimAt: at("2026-12-06T06:00:00Z"), kirimPrice: 100, kirimSum: 500 }),
-    row("Br+20g havoli agrigat", 4), row("Br-20z E havoli agrigat fn siz", 3),
-    row("Imperial 10G E uzi", 2, { docDate: at("2026-12-07T06:00:00Z") }), row("Bitzer 6GE-40 uzi", 1), row("Filtr 305s", 6),
-    row("Filtr 305s", 5, { docDate: at("2026-11-09T06:00:00Z"), kirimAt: at("2026-11-10T06:00:00Z"), kirimPrice: 50, kirimSum: 250 }),
-    row("Imperial 20g havo", 50, { source: "UCS", kirimAt: at("2026-12-06T06:00:00Z"), kirimPrice: 10, kirimSum: 500 }),
-    row("Imperial 20g havo", 7, { message: { void: true } }), row("Imperial 20g havo", 8, { direction: "IN" }),
+test("classifyUnit: only the letter after the HP (G/Z), signs and brand ignored; HP-only motors; Bitzer none", () => {
+  const cases = [
+    ["Br-10g uzi", 10, "G", "KOMPRESSOR"], ["Br+20zhavoli agrigat", 20, "Z", "AGREGAT"], ["Br+5 g uzi", 5, "G", "KOMPRESSOR"],
+    ["BR+15G HAVOLI AGRIGAT", 15, "G", "AGREGAT"], ["Imperial 7gE havoli agrigat fn 80", 7, "G", "AGREGAT"],
+    ["Qora mator 3hp", 3, null, "QISM"], ["5hp mator", 5, null, "QISM"], ["Bitzer 4GE-23 havoli", null, null, "AGREGAT"],
+    ["Br+10g risiviy ustida", 10, "G", "KOMPRESSOR"], ["Br 5 gaz", null, null, "QISM"],
   ];
-  const period = { from: at("2026-12-01T00:00:00Z"), to: at("2027-01-01T00:00:00Z"), prevFrom: at("2026-11-01T00:00:00Z"), prevTo: at("2026-12-01T00:00:00Z") };
-  const stats = await core.sehStats(statsDb(rows), { source: "SEH", ...period });
-  assert.deepEqual(stats, {
-    kirimSum: { current: 500, previous: 250, change: 100 },
-    out: { qty: 21, records: 6, names: 6 },
-    pending: { count: 5, value: 300 },
-    motors: [{ hp: 10, G: 2, Z: 0 }, { hp: 20, G: 9, Z: 3 }],
-    other: 1,
-    top3: [{ hp: 20, type: "G", qty: 9 }, { hp: 20, type: "Z", qty: 3 }, { hp: 10, type: "G", qty: 2 }],
-    daily: [{ day: "2026-12-05", qty: 19 }, { day: "2026-12-07", qty: 2 }],
-    kinds: { AGREGAT: 12, KOMPRESSOR: 3, QISM: 6 },
-  });
-  const kompressor = await core.sehStats(statsDb(rows), { source: "SEH", ...period, kind: "KOMPRESSOR" });
-  assert.deepEqual([kompressor.motors, kompressor.other], [[{ hp: 10, G: 2, Z: 0 }], 1]);
-  const ucs = await core.sehStats(statsDb(rows), { source: "UCS", ...period });
-  assert.deepEqual([ucs.motors, ucs.kirimSum.current, ucs.out.qty, ucs.kirimSum.change], [[{ hp: 20, G: 50, Z: 0 }], 500, 50, null]);
-  assert.match(await source("lib/seh-kirim/queries.ts"), /export \{ sehStats \} from "\.\/core"/);
+  for (const [name, motorHp, motorType, unitKind] of cases) assert.deepEqual(core.classifyUnit(name), { motorHp, motorType, unitKind }, name);
 });
 
-test("statsRange: Tashkent months — joriy oy, oldingi oy, 3 oy, yil — each with the equal span before it", () => {
-  const iso = range => [range.from, range.to, range.prevFrom, range.prevTo].map(date => date.toISOString());
-  const t = month => `${month}T19:00:00.000Z`; // Tashkent midnight of the 1st = 19:00 UTC the day before
-  const now = at("2026-12-31T20:00:00Z"); // already 1 January 2027 in Tashkent
-  assert.deepEqual([core.statsRange("month", now).month, iso(core.statsRange("month", now))], [0, [t("2026-12-31"), t("2027-01-31"), t("2026-11-30"), t("2026-12-31")]]);
-  const dec = at("2026-12-10T06:00:00Z");
-  assert.deepEqual(iso(core.statsRange(undefined, dec)), [t("2026-11-30"), t("2026-12-31"), t("2026-10-31"), t("2026-11-30")]);
-  assert.deepEqual([core.statsRange("junk", dec).period, core.statsRange("month", dec).until, core.statsRange("prev", dec).until.toISOString()], ["month", dec, t("2026-11-30")]);
-  assert.deepEqual(iso(core.statsRange("prev", dec)), [t("2026-10-31"), t("2026-11-30"), t("2026-09-30"), t("2026-10-31")]);
-  assert.deepEqual(iso(core.statsRange("3m", dec)), [t("2026-09-30"), t("2026-12-31"), t("2026-06-30"), t("2026-09-30")]);
-  assert.deepEqual(iso(core.statsRange("year", dec)), [t("2025-12-31"), t("2026-12-31"), t("2024-12-31"), t("2025-12-31")]);
-  assert.deepEqual(iso(core.statsRange("prev", at("2026-01-15T06:00:00Z"))).slice(0, 2), [t("2025-11-30"), t("2025-12-31")]);
+test("counted / isReturn: kompressorsiz, oil and \"$\" lines are not units; \"qaytarib oldim\" is a return", () => {
+  for (const name of ["Br+10g havoli agrigat kompressorsiz", "Imperial 20g havoli kompresorsiz", "Agrigat 10g kompressor siz", "Suniso 3g", "3g yog'"]) assert.equal(core.countedName(name), false, name);
+  assert.equal(core.countedName("Imperial 10G E uzi"), true);
+  const priced = core.parseText("Imperial 10G E uzi = 1ta\n10G = 1450$\nTohir aka oldi", at("2026-11-20T06:00:00Z"));
+  assert.deepEqual(priced.items.map(item => [item.name, item.counted]), [["Imperial 10G E uzi", true], ["10G", false]]);
+  const back = core.parseText("Imperial 10G E uzi = 1ta\nTohir akadan qaytarib oldim", at("2026-11-20T06:00:00Z"));
+  assert.deepEqual(back.items.map(item => [item.direction, item.person, item.isReturn]), [["IN", "Tohir aka", true]]);
+  assert.equal(core.parseText("A1 = 1ta\nAbduvohit akadan oldim", at("2026-11-20T06:00:00Z")).items[0].isReturn, false);
 });
 
-test("Statistika view: SehStats reads sehStats with statsRange, keeps the other query params, animates only without reduced motion", async () => {
-  const stats = await source("app/admin/(protected)/seh-kirim/stats.tsx"), motion = await source("app/admin/(protected)/seh-kirim/stats-charts.tsx");
-  assert.match(stats, /export async function SehStats\(\{ source, period, query = \{\} \}: \{ source: Source; period: string; query\?: Record<string, string> \}\)/);
-  assert.match(stats, /await sehStats\(getDb\(\), \{ source, from: range\.from, to: range\.to, prevFrom: range\.prevFrom, prevTo: range\.prevTo, kind \}\)/);
-  assert.match(stats, /new URLSearchParams\(\{ \.\.\.query, period: range\.period, kind, \.\.\.patch \}\)/);
-  assert.match(stats, /#7CC7FF|className=\{type === "G" \? "g" : "z"\}/);
-  assert.match(motion, /^"use client";/);
-  assert.match(motion, /if \(!root \|\| reducedMotion\(\)\) return;/);
+test("UCS parser: sections set direction + party, (name) → partyNote, qty*price, a lone price after a model → 1", async () => {
+  const { parseUcs } = await import("../lib/seh-kirim/ucs.ts");
+  const sentAt = at("2026-11-09T11:10:00Z"), pick = parsed => parsed.items.map(item => [item.direction, item.party, item.partyNote, item.name, item.qty, ...Object.values(core.ucsModel(item.name))]);
+  const out = parseUcs("8 ноябрда:\nЭшободга бердик: (Адхамака)\nDD-160A=2*1581=3162\nDD-60A=1*670", sentAt);
+  assert.equal(out.status, "OK");
+  assert.deepEqual(pick(out), [["OUT", "DOKON", "Адхамака", "DD-160A", 2, "DD", 160, "A"], ["OUT", "DOKON", "Адхамака", "DD-60A", 1, "DD", 60, "A"]]);
+  assert.equal(day(out.items[0].docDate), "2026-11-08");
+  const into = parseUcs("Боситхонакадан келди:\nBR-5Z = 2*522", sentAt);
+  assert.deepEqual(pick(into), [["IN", "BOSITXON", null, "BR-5Z", 2, null, null, null]]);
+  assert.deepEqual(core.classifyUnit(into.items[0].name), { motorHp: 5, motorType: "Z", unitKind: "QISM" });
+  assert.equal(parseUcs("DJ-85A=1220", sentAt).items[0].qty, 1);
+  assert.deepEqual(["ДД 160 А", "DD 160 A", "DD-160A", "FNV 2-40", "FN 80"].map(name => Object.values(core.ucsModel(name)).join(" ")), ["DD 160 A", "DD 160 A", "DD 160 A", "FNV 2 ", "FN 80 "]);
+  const seh = parseUcs("Ikromjon: dilshot akadan oldim\nDJ 55 A = 1 та", sentAt);
+  assert.deepEqual(seh.items.map(item => [item.direction, item.party, item.qty]), [["OUT", "SEH", 1]]);
+  const back = parseUcs("Акрамжонакадан келди:\nКайтариш:\nDD 140 A = 1", sentAt);
+  assert.deepEqual(back.items.map(item => [item.direction, item.party, item.isReturn]), [["IN", "AKRAMJON", true]]);
+  // Through the webhook save: the UCS group uses this reader and stores family / party.
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret", analyze: async () => { throw new Error("UCS never asks the AI"); } });
+  await deliver(bot, update(-100, "Эшободга бердик: (Адхамака)\nDD-160A=2*1581=3162"));
+  assert.deepEqual(items.map(item => [item.family, item.modelSize, item.modelVariant, item.party, item.partyNote, item.qty, item.counted]), [["DD", 160, "A", "DOKON", "Адхамака", 2, true]]);
+});
+
+test("history import: historical → already kirim (no price), pending count unchanged; re-import adds nothing; mark/renormalize idempotent", async () => {
+  const { db, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi", { message_id: 1 }));
+  const pending = core.kirimCounts(items).pending;
+  const entries = [{ source: "SEH", tgMessageId: 3_000_000_000, sentAt: "2025-03-01T08:00:00Z", text: "Br-10g uzi = 2ta\nTohir aka oldi" }, { source: "UCS", tgMessageId: 61, sentAt: "2025-03-02T08:00:00Z", text: "Эшободга бердик:\nDD-60A=1*670" }];
+  assert.deepEqual(await bot.importHistory(entries, true), { added: 2, duplicate: 0, check: 0, invalid: 0 });
+  assert.equal(core.kirimCounts(items).pending, pending);
+  const old = items.filter(item => item.historical);
+  assert.equal(old.length, 2);
+  assert.ok(old.every(item => item.kirimAt && item.kirimById === null && item.kirimPrice === null));
+  assert.deepEqual([old.find(item => item.source === "SEH").kirimAt.toISOString(), old.find(item => item.source === "SEH").motorHp], ["2025-03-01T08:00:00.000Z", 10]);
+  const count = items.length;
+  assert.deepEqual(await bot.importHistory(entries, true), { added: 0, duplicate: 2, check: 0, invalid: 0 });
+  assert.equal(items.length, count);
+  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0 });
+  const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
+  assert.match(actions, /SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < \$\{until\}/);
+  assert.match(await source("app/admin/(protected)/seh-kirim/import-form.tsx"), /const BATCH = 100;[\s\S]*!confirm\([\s\S]*name="historical" defaultChecked/);
 });

@@ -3,8 +3,6 @@ import { getDb } from "@/lib/db";
 import { tashkentYearMonth } from "@/lib/dashboard/period";
 import type { Source } from "./core";
 
-/** Statistika (lives in core.ts so tests run it with a fake db): sehStats(getDb(), { source, from, to, prevFrom, prevTo, kind }). */
-export { sehStats } from "./core";
 
 const TZ = 5 * 3_600_000;
 /** "2026-11" from the URL, else the current Tashkent month; from/to are that month's bounds. */
