@@ -20,7 +20,7 @@ const DATE_RE = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\s*:?\s*$/;
 const AKA = "(?:aka|ака|opa|опа)";
 // Seh: "Abduvohit akadan oldim" → IN; "Abduvohit aka oldi", "Tohir akaga" → OUT. UCS: "Эшободдан келди/олдик" → IN; "Эшободга бердик" → OUT.
 const DIRECTIONS: Array<[RegExp, Direction]> = [
-  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)(?:dan|дан)\\s+(?:oldi|olib|keldi|олди|олиб|келди)\\p{L}*`, "iu"), "IN"],
+  [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)\\s?(?:dan|дан)\\s+(?:oldi|olib|keldi|олди|олиб|келди)\\p{L}*`, "iu"), "IN"],
   [new RegExp(`(\\p{L}+(?:\\s+${AKA})?)(?:ga|га)\\s+(?:berdi|берди)\\p{L}*`, "iu"), "OUT"],
   [new RegExp(`(\\p{L}+\\s+${AKA})\\s+(?:oldi|олди|olib ketdi|олиб кетди)${NL}`, "iu"), "OUT"],
   [new RegExp(`(\\p{L}+\\s+${AKA})(?:ga|га)${NL}`, "iu"), "OUT"],
@@ -37,10 +37,12 @@ const ALIASES: Array<[RegExp, string]> = [
 ];
 
 /** The comparison key: lower case, one spelling of apostrophes / spaces, "fn siz" → "fnsiz", the alias map. */
+const CYRILLIC: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "yu", я: "ya", ў: "o", қ: "q", ғ: "g", ҳ: "h" };
+/** The comparison key: lower case, Cyrillic in Latin letters, the alias map, then no spaces / "-" / "_" / apostrophes ("ДД-160А" = "DD 160 A"). */
 export function normName(name: string) {
-  let key = name.toLowerCase().replace(/[‘’`ʻʼ]/g, "'").replace(/ё/g, "е").replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
+  let key = name.toLowerCase().replace(/[а-яёўқғҳ]/g, letter => CYRILLIC[letter] ?? letter).replace(/\s+/g, " ").replace(/fn siz/g, "fnsiz").trim();
   for (const [from, to] of ALIASES) key = key.replace(from, to);
-  return key.replace(/\s+/g, " ").replace(/[\s.,;:]+$/, "").trim();
+  return key.replace(/[\s\-_'‘’`ʻʼ]+/g, "").replace(/[.,;:]+$/, "");
 }
 
 const unitOf = (word: string | undefined, name: string) => {
@@ -265,5 +267,19 @@ export function createSehBot(deps: {
     return result;
   }
 
-  return { receive, importHistory, checkDeleted };
+  /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
+   *  kept, no notice — the text is the same), then every row's normName is recomputed with today's normName(). */
+  async function renormalize() {
+    const checks = await db.sehMessage.findMany({ where: { parseStatus: "CHECK", void: false }, select: { source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true } });
+    for (const message of checks) await save(message.source, { message_id: message.tgMessageId, date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
+    let renamed = 0;
+    for (const item of await db.sehItem.findMany({ select: { id: true, name: true, normName: true } })) {
+      if (normName(item.name) === item.normName) continue;
+      await db.sehItem.update({ where: { id: item.id }, data: { normName: normName(item.name) } });
+      renamed++;
+    }
+    return { reparsed: checks.length, renamed };
+  }
+
+  return { receive, importHistory, checkDeleted, renormalize };
 }
