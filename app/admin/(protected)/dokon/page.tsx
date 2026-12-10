@@ -34,7 +34,7 @@ export default async function ShopDashboardPage({ searchParams }: { searchParams
     <header className="kassa-top"><div><h1>Do‘kon</h1></div><PeriodChips path="/admin/dokon" keys={[["bugun", "Bugun"], ["hafta", "Hafta"], ["oy", "Oy"]]} on={p} search={search}/></header>
     {latest.length === 0 && <p className="kassa-empty">Hali yozuv yo‘q. <Link href="/admin/kassa">Kassaga o‘tish</Link></p>}
     <div className="dokon-cards">
-      <div className="glass kassa-bal dokon-hero" data-card><span>Kassa qoldig‘i</span><Count value={usd.end} currency="USD" className={usd.end < 0 ? "is-neg" : undefined}/><small>{money(uzs.end, "UZS")}</small></div>
+      <div className="glass kassa-bal" data-card><span>Kassa qoldig‘i</span><Count value={usd.end} currency="USD" className={usd.end < 0 ? "is-neg" : undefined}/><small>{money(uzs.end, "UZS")}</small></div>
       <div className="glass kassa-bal" data-card><span>Davr kirimi</span><Count value={inOut.in} currency="USD" sign className="amt-in"/><small>{money(inOutUzs.in, "UZS", true)}</small>{change(pctChange(inOut.in, past.in))}</div>
       <div className="glass kassa-bal" data-card><span>Davr chiqimi</span><Count value={-inOut.out} currency="USD" className="amt-out"/><small>{money(-inOutUzs.out, "UZS")}</small>{change(pctChange(inOut.out, past.out))}</div>
       <div className="glass kassa-bal" data-card><span>Hodimlardagi umumiy qarz</span><Count value={total} currency="USD" className={debtTone(total)}/><small>{holders} hodimda</small></div>

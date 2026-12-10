@@ -80,12 +80,16 @@ const unitOf = (word: string | undefined, name: string) => {
   return /^(kg|кг)$/.test(unit) ? "kg" : /^(m|м|metr|метр)$/.test(unit) ? "m" : "dona";
 };
 const person = (raw: string) => raw.replace(/\s+/g, " ").trim();
-/** Day `day.month` in Tashkent; the year of the message, or the one before when that date is well past the message. */
+// shortcut: 25 days, not the 45 asked for — the real case ("03.06" in a 03.07 message) is only 30 days back; tune if old summaries get clamped.
+const MAX_BACK = 25 * 86_400_000;
+/** A date written well before the message is a typo ("03.06" in a July message): the message's own time instead. */
+export const recent = (date: Date, sentAt: Date) => sentAt.getTime() - date.getTime() > MAX_BACK ? sentAt : date;
+/** Day `day.month` in Tashkent; the year of the message, or the one before when that date is well past the message (then `recent`). */
 export function dayOf(day: number, month: number, sentAt: Date) {
   if (!(day >= 1 && day <= 31 && month >= 1 && month <= 12)) return null;
   let year = new Date(sentAt.getTime() + TZ).getUTCFullYear();
   if (Date.UTC(year, month - 1, day) - TZ > sentAt.getTime() + 7 * 86_400_000) year -= 1;
-  return new Date(Date.UTC(year, month - 1, day) - TZ);
+  return recent(new Date(Date.UTC(year, month - 1, day) - TZ), sentAt);
 }
 
 /** A date that opens a line ("29.11" alone, "8 ноябрда: …") → that day and the rest of the line. */
@@ -175,13 +179,13 @@ export function searchRows<T extends { name: string; normName: string; person: s
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
 
-type KirimRow = { kirimAt: Date | null; void?: boolean; counted?: boolean };
+type KirimRow = { kirimAt: Date | null; void?: boolean; counted?: boolean; kirimSum?: number | null };
 /** Waits for "Kirim qildim": not void, not yet in, and a unit ("$" lines, oil, kompressorsiz never wait). */
 const isPending = (row: KirimRow) => !row.void && !row.kirimAt && row.counted !== false;
-/** "Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan" counts (void / deleted rows left out; Jami = done + pending). */
+/** "Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan" counts (void / deleted rows left out; Jami = done + pending) and "💰 Summa" ($ of the priced rows, `priced` of them). */
 export function kirimCounts(rows: KirimRow[]) {
-  const done = rows.filter(row => !row.void && row.kirimAt).length, pending = rows.filter(isPending).length;
-  return { all: done + pending, done, pending };
+  const done = rows.filter(row => !row.void && row.kirimAt).length, pending = rows.filter(isPending).length, priced = rows.filter(row => !row.void && row.kirimSum != null);
+  return { all: done + pending, done, pending, sum: Math.round(priced.reduce((total, row) => total + row.kirimSum!, 0) * 100) / 100, priced: priced.length };
 }
 /** The rows of one ?status= button: done / pending (both without void rows), anything else = all. */
 export const byStatus = <T extends KirimRow>(rows: T[], status?: string) =>
@@ -356,7 +360,8 @@ export function createSehBot(deps: {
 
   /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
    *  kept, no notice — the text is the same), then every row's normName and rowFields are recomputed: from its name, and the
-   *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message.
+   *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message; a docDate far before
+   *  the message goes to the message's time (`recent`), except rows fixed by hand (manualEdited).
    *  Pages of 200 messages by id; past the time budget it stops (done: false) and pressing again carries on (rows already right are skipped). */
   async function renormalize(budgetMs = 240_000, pageSize = 200) {
     const started = Date.now(), result = { reparsed: 0, renamed: 0, done: false };
@@ -371,12 +376,12 @@ export function createSehBot(deps: {
       }
       if (Date.now() - started > budgetMs) return result;
       const messages = new Map(page.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
-      for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
+      for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, docDate: true, manualEdited: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
         const message = messages.get(item.messageId), key = normName(item.name);
         if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
         // Each parsed row lends its flags once; a row with no twin (renamed by hand) keeps its own.
         const twin = message?.rows?.findIndex(row => row.normName === key) ?? -1, flags = twin >= 0 ? message!.rows!.splice(twin, 1)[0] : item;
-        const next = { normName: key, ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
+        const next = { normName: key, docDate: item.manualEdited || !message ? item.docDate : recent(item.docDate, message.sentAt), ...rowFields(item.source, { name: item.name, counted: flags.counted, isReturn: flags.isReturn, party: flags.party, partyNote: flags.partyNote }) };
         if ((Object.keys(next) as Array<keyof typeof next>).every(key => item[key] === next[key])) continue;
         await db.sehItem.update({ where: { id: item.id }, data: next });
         result.renamed++;

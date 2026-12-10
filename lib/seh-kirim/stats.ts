@@ -82,8 +82,8 @@ const sum = (lines: Line[], months: string[]): Line => ({ key: "JAMI", label: "J
 const pick = (lines: Line[], key: string, months: string[]) => lines.find(line => line.key === key) ?? { key, label: key, cells: months.map(() => 0), total: 0 };
 /** The 3 biggest lines of every month (ties: the line order). */
 export const monthTop = (lines: Line[], months: string[]) => months.map((month, at) => ({ month, top: lines.map(line => ({ label: line.label, qty: line.cells[at] })).filter(item => item.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, 3) }));
-/** "Kimga ko‘p sotildi": the 5 biggest buyers by qty (then $), one line per name whatever the case; rows without a buyer left out. */
-export function topBuyers(rows: StatRow[]) {
+/** "Kimga ko‘p sotildi": the `limit` biggest buyers by qty (then $; historical and unpriced rows count, $0), one line per name whatever the case; rows without a buyer left out. */
+export function topBuyers(rows: StatRow[], limit = 5) {
   const buyers = new Map<string, { buyer: string; qty: number; sum: number }>();
   for (const row of rows) {
     if (!row.buyer) continue;
@@ -91,7 +91,7 @@ export function topBuyers(rows: StatRow[]) {
     item.qty += row.qty; item.sum += row.sum ?? 0; buyers.set(key, item);
   }
   return [...buyers.values()].map(item => ({ ...item, qty: round(item.qty), sum: Math.round(item.sum * 100) / 100 }))
-    .sort((a, b) => b.qty - a.qty || b.sum - a.sum || a.buyer.localeCompare(b.buyer)).slice(0, 5);
+    .sort((a, b) => b.qty - a.qty || b.sum - a.sum || a.buyer.localeCompare(b.buyer)).slice(0, limit);
 }
 export const change = (current: number, previous: number) => previous ? Math.round((current - previous) / previous * 1000) / 10 : null;
 

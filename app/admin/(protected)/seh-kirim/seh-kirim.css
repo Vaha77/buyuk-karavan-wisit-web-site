@@ -10,14 +10,16 @@
 .sk-view{flex:none}.sk-view>a{padding:8px 16px;font-size:13px;text-decoration:none}.sk-view>a:not(.on):hover{color:var(--tx)}
 .sk-note{background:var(--s1);border:1px solid var(--bd);border-radius:var(--r-btn);padding:10px 14px;font-size:14px;margin:0 0 12px;overflow-wrap:anywhere}
 .sk-note a{color:var(--limeTx)}
-/* Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan: three clickable KPI cards, the active one ringed in lime. */
-.sk-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+/* Jami / ✓ Kirim qilingan / ⏳ Kirim qilinmagan: three clickable KPI cards, the active one ringed in lime; then the static 💰 Summa. */
+.sk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
 .sk-kpi{display:block;min-width:0;padding:18px 22px;background:var(--s1);border:1px solid var(--bd);border-radius:var(--r-card);color:var(--tx);text-decoration:none;transition:border-color .3s,box-shadow .3s}
 .sk-kpi:hover{border-color:var(--bd2)}
 .sk-kpi.on{border-color:var(--lime);box-shadow:0 0 0 1px var(--lime),0 0 0 5px rgba(215,243,74,.12)}
 .sk-kpi small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
 .sk-kpi b{display:block;margin-top:10px;font-size:46px;font-weight:800;letter-spacing:-.04em;line-height:1}
 .sk-kpi.done b{color:var(--limeTx)}.sk-kpi.pending b{color:var(--warnTx)}
+.sk-kpi.sum:hover{border-color:var(--bd)}.sk-kpi.sum b{font-size:clamp(24px,2.6vw,40px);overflow-wrap:anywhere}
+.sk-kpi>span{display:block;margin-top:8px;color:var(--mut);font-size:12px}
 .sk-panel{min-width:0;padding:16px;background:var(--s1);border:1px solid var(--bd);border-radius:var(--r-card)}
 .sk-bar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
 .sk-seg{flex:none}.sk-seg>a{padding:8px 16px;font-size:13px;text-decoration:none}.sk-seg>a:not(.on):hover{color:var(--tx)}
@@ -77,7 +79,7 @@
 .sk-cfg code{color:var(--tx);overflow-wrap:anywhere}
 /* Phone: rows become cards, no sideways scroll. */
 @media (max-width:640px){
-  .sk-kpis{gap:8px}.sk-kpi{padding:12px}.sk-kpi small{font-size:12px}.sk-kpi b{font-size:28px;margin-top:8px}
+  .sk-kpis{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.sk-kpi{padding:12px}.sk-kpi small{font-size:12px}.sk-kpi b{font-size:28px;margin-top:8px}
   .sk-panel{padding:10px}
   .sk-seg{flex:1 1 100%}
   .sk-search{order:1;flex:1 1 100%}

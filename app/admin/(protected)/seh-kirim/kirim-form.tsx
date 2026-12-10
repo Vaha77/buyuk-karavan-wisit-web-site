@@ -1,7 +1,7 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { gsap, reducedMotion } from "@/lib/motion";
-import { parsePrice } from "@/lib/seh-kirim/price";
+import { parsePrice, usd } from "@/lib/seh-kirim/price";
 import { toggleKirimAction } from "./actions";
 
 /** A bottom toast outside React: it must outlive the row (with ?status=pending the row leaves after revalidation). */
@@ -13,14 +13,11 @@ function toast(text: string) {
   setTimeout(() => box.remove(), 2500);
 }
 
-/** "$1 450.00"; no value → "—". */
-const usd = (value: number | null) => value === null ? "—" : `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, " ")}`;
-
 /** The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (click = undo).
- *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ shows at once; the counts follow on revalidation. */
+ *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ and the buyer show at once; the counts follow on revalidation. */
 export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; buyer: string | null; done: string | null; title?: string }) {
   const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
-  const [price, setPrice] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
+  const [price, setPrice] = useState(""), [who, setWho] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
   const live = typed === null ? null : Math.round(qty * typed * 100) / 100;
   const submit = (data: FormData) => {
     const kirim = !done;
@@ -34,8 +31,7 @@ export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title
       const row = form.current?.closest("tr");
       if (kirim && row && !reducedMotion()) gsap.fromTo(row, { backgroundColor: "rgba(215,243,74,.25)" }, { backgroundColor: "rgba(215,243,74,0)", duration: 1.2, ease: "power2.out", clearProps: "backgroundColor" });
       await toggleKirimAction(data);
-      const who = String(data.get("buyer") ?? "").trim();
-      if (kirim) toast(`${name} — ${qty} ta × ${usd(typed)} = ${usd(live)}${who ? ` · ${who}` : ""}`);
+      if (kirim) toast(`${name} — ${qty} ta × ${usd(typed)} = ${usd(live)}${who.trim() ? ` · ${who.trim()}` : ""}`);
     });
   };
   const formId = `kirim-${id}`;
@@ -45,9 +41,9 @@ export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title
       {on ? <span className="sk-money">{usd(saved ?? typed)}</span>
         : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="text" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
     </td>
-    <td data-label="Kimga / izoh">
-      {on ? <span className="sk-buyer">{buyer ?? ""}</span>
-        : <input name="buyer" type="text" className="sk-buyer-in" list="sk-buyers" maxLength={120} placeholder="Mijoz ismi yoki izoh" aria-label={`${name} — kimga / izoh`} form={formId}/>}
+    <td data-label="Mijoz / izoh">
+      {on ? <span className="sk-buyer">{buyer ?? who.trim()}</span>
+        : <input name="buyer" type="text" className="sk-buyer-in" list="sk-buyers" maxLength={120} placeholder="Kimga sotildi yoki izoh" aria-label={`${name} — mijoz / izoh`} form={formId} value={who} onChange={event => setWho(event.target.value)}/>}
     </td>
     <td data-label="Summa" className="r sk-money">{usd(on ? sum ?? live : live)}</td>
     <td data-label="Kirim" className="c">

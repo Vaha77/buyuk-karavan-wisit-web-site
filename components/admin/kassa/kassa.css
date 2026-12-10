@@ -11,7 +11,7 @@
 .kassa-day b{font-size:14px;min-width:150px;text-align:center}
 .kassa-range{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .kassa-range input,.kassa-filters select,.kassa-filters input,.kassa-settings input:not([type=checkbox]){padding:9px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--tx);font:inherit;font-size:13px}
-.kassa-balances{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;padding:20px 22px;border-radius:var(--r-card)}.kassa-balances>.kassa-bal+.kassa-bal{border-left:1px solid var(--bd);padding-left:24px}
+.kassa-balances{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;padding:20px 22px;border-radius:var(--r-card);background:var(--s1);border:1px solid var(--bd)}.kassa-balances>.kassa-bal+.kassa-bal{border-left:1px solid var(--bd);padding-left:24px}
 .kassa-bal>span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* Mono Lime KPI: small uppercase label, big 800 number */
 .kassa-bal>b{display:block;font-size:clamp(22px,2.1vw,34px);font-weight:800;letter-spacing:-.04em;line-height:1.1;margin:8px 0 12px}
@@ -200,7 +200,6 @@
 .dokon-cards small{display:block;font-size:11.5px;font-weight:700;color:var(--muted);overflow-wrap:anywhere}
 .dokon-cards .kassa-bal>b{font-size:clamp(22px,2vw,30px);overflow-wrap:anywhere;margin:8px 0 6px}
 /* the one lime card: the most important number */
-.dokon-hero{background:var(--lime);border-color:transparent}.dokon-hero>span,.dokon-hero>small,.dokon-hero>b,.dokon-hero .is-neg{color:var(--ink)!important}.dokon-hero>span,.dokon-hero>small{opacity:.72}
 .dokon-bot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;border-radius:16px;font-size:13px;color:inherit}
 .dokon-box{padding:16px;border-radius:var(--r-card);min-width:0}
 .dokon-box h2,.dokon-sub{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;font-weight:700}.dokon-sub{margin:14px 0 4px}
