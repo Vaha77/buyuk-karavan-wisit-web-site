@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { countUp, gsap, hoverLift, pageEnter, reducedMotion, rowsIn } from "@/lib/motion";
+import { gsap, reducedMotion } from "@/lib/motion";
 import { BadgeCheck, Bell, ChevronDown, Store, UserRound, FileText, Bot, Boxes, Calculator, CalendarDays, Globe, Camera, ChevronLeft, ClipboardList, FolderKanban, Handshake, History, Home, LayoutDashboard, Link2, LogOut, Menu, MessageSquare, Package, PackageCheck, Percent, PhoneCall, Plus, PlusCircle, Settings, ShoppingBag, Tags, Target, UserCheck, Users, Wallet, Wrench, X } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { homeFor } from "@/lib/auth/seller-access";
@@ -178,12 +178,7 @@ export function AdminShell({ children, user, newLeads = 0, linksBadge = false, p
   }, []);
   const pathname = usePathname();
   const nav = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null), placed = useRef(false);
-  // Mono Lime: the page enters (heading, cards, numbers, rows) and the active-item indicator slides to the new item.
-  useEffect(() => {
-    const root = workspace.current;
-    if (root) { pageEnter(root); countUp(root); rowsIn(root); }
-  }, [pathname]);
-  useEffect(() => (workspace.current ? hoverLift(workspace.current) : undefined), []);
+  // Mono Lime: the active-item indicator slides to the new item (page motion is wired per page, after loading.tsx).
   useEffect(() => {
     const list = nav.current, mark = indicator.current;
     if (!list || !mark) return;

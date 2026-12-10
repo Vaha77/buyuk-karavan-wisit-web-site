@@ -147,11 +147,11 @@
   .kassa-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"note amt" "date amt"}
   .kassa-note-cell{grid-area:note}.kassa-date{grid-area:date;padding-left:40px;font-size:11.5px}.kassa-row>:last-child{grid-area:amt}
   /* "Tez yozuv": full-screen sheet opened by the bottom bar "+" (or tapping an entry); height follows the keyboard (entry-form.tsx) */
-  .kassa-form{display:none;position:fixed;left:0;right:0;top:0;height:100dvh;max-height:none;z-index:70;overflow:auto;overscroll-behavior:contain;border-radius:0;border:0;background:#0b0b12;padding-bottom:0}
+  .kassa-form{display:none;position:fixed;left:0;right:0;top:0;height:100dvh;max-height:none;z-index:70;overflow:auto;overscroll-behavior:contain;border-radius:0;border:0;background:var(--bg);padding-bottom:0}
   .kassa-form.is-open{display:flex}
   .kassa-sheet-open .bottom-nav{display:none}
   .kassa-close{display:block}
-  .kassa-save{position:sticky;bottom:0;margin:auto -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#0b0b12;border-top:1px solid var(--line)}
+  .kassa-save{position:sticky;bottom:0;margin:auto -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 }
 @media (max-width:560px){.kassa-bal dl{gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}.kassa-bal dd{white-space:normal}}
 /* Hodimlar (Claude outputs/hodimlar_maket.html, kassa_hodim_maket.html) and the Do‘kon Dashboard */

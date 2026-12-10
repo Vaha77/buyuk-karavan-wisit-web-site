@@ -3,7 +3,7 @@
 .imp-layout>*{min-width:0}
 .imp-tree{position:sticky;top:12px;display:grid;gap:2px;font-size:13px;max-height:calc(100vh - 24px);overflow:auto}
 .imp-tree ul{list-style:none;margin:0;padding:0 0 0 12px}.imp-tree>ul{padding:0}
-.imp-tree a{display:block;padding:5px 8px;border-radius:8px;color:#cbd2e6;text-decoration:none;overflow-wrap:anywhere}
+.imp-tree a{display:block;padding:5px 8px;border-radius:8px;color:var(--mut);text-decoration:none;overflow-wrap:anywhere}
 .imp-tree a:hover{background:var(--s2)}.imp-tree a.is-on{background:rgba(139,92,246,.18);color:var(--limeTx);font-weight:700}
 .imp-tree .imp-cat{font-weight:700}.imp-tree small{color:#8a93ad;font-family:ui-monospace,monospace}
 .imp-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,200px) minmax(0,160px);gap:8px;align-items:end;margin-bottom:10px}
@@ -16,21 +16,21 @@
 .imp-b{padding:11px;display:flex;flex-direction:column;flex:1;overflow-wrap:anywhere}
 .imp-cd{font-family:ui-monospace,monospace;color:var(--limeTx);font-size:11px}.imp-n{font-weight:700;margin-top:3px}.imp-nu{color:#C9A24B;font-weight:600}
 .imp-m{color:#8a93ad;font-size:11.5px;margin:4px 0 6px}
-.imp-e{font-size:12px;color:#cbd2e6;border-top:1px dashed var(--bd);padding-top:4px;margin-top:3px}.imp-u{font-size:12px;color:#a7f3d0}
+.imp-e{font-size:12px;color:var(--mut);border-top:1px dashed var(--bd);padding-top:4px;margin-top:3px}.imp-u{font-size:12px;color:#a7f3d0}
 .imp-fl{margin-top:8px;font-size:11px;color:#fbbf24;background:rgba(251,191,36,.08);border-radius:8px;padding:5px 7px}
 .imp-price{margin-top:8px;font-weight:700;color:var(--limeTx)}
 .imp-cart{margin-top:auto;padding-top:10px}
 .imp-add{width:100%;border:0;border-radius:10px;padding:10px;font-weight:700;cursor:pointer;color:var(--tx);background:linear-gradient(90deg,var(--lime),#0ea5e9)}
 .imp-st{display:flex;align-items:center;gap:6px}
-.imp-st button{flex:none;width:40px;height:40px;border:0;border-radius:10px;font-size:20px;font-weight:700;background:#1f2a44;color:var(--tx);cursor:pointer}.imp-st button.p{background:var(--lime)}
-.imp-st input{flex:1;min-width:0;text-align:center;font-weight:700;font-size:16px;padding:8px;border:1px solid #2a3150;border-radius:10px;background:#0b1020;color:var(--tx)}
+.imp-st button{flex:none;width:40px;height:40px;border:0;border-radius:10px;font-size:20px;font-weight:700;background:var(--s3);color:var(--tx);cursor:pointer}.imp-st button.p{background:var(--lime);color:var(--ink)}
+.imp-st input{flex:1;min-width:0;text-align:center;font-weight:700;font-size:16px;padding:8px;border:1px solid #2a3150;border-radius:10px;background:var(--s1);color:var(--tx)}
 .imp-in{display:block;text-align:center;color:var(--limeTx);font-size:11px;margin-top:4px}
 .imp-fab{position:fixed;right:18px;bottom:18px;z-index:5;border:0;border-radius:999px;padding:14px 20px;font-weight:800;font-size:15px;color:#1a1300;background:#C9A24B;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}
 .imp-fab b{background:#1a1300;color:#C9A24B;border-radius:999px;padding:2px 9px;margin-left:6px}
 .imp-dr{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70}
-.imp-pn{position:absolute;right:0;top:0;bottom:0;width:min(440px,100%);background:#11162a;border-left:1px solid #2a3150;padding:18px;overflow:auto;display:grid;gap:10px;align-content:start}
+.imp-pn{position:absolute;right:0;top:0;bottom:0;width:min(440px,100%);background:var(--s2);border-left:1px solid #2a3150;padding:18px;overflow:auto;display:grid;gap:10px;align-content:start}
 .imp-pn-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.imp-close{background:none;border:0;color:#cbd2e6;font-size:22px;cursor:pointer}
+.imp-close{background:none;border:0;color:var(--mut);font-size:22px;cursor:pointer}
 .imp-note{font-size:13px;color:#f87171;background:rgba(248,113,113,.1);border-radius:10px;padding:8px 10px}
 .imp-ri{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed #2a3150}
 .imp-ri .x{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}.imp-ri .x span{display:block;color:var(--limeTx);font-family:ui-monospace,monospace;font-size:11px}
