@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { amountText } from "@/lib/kassa/bot-core";
 import { LOG_ACTIONS, logAction, type LogAction } from "@/lib/kassa/rules";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Kassa tarixi — Admin | BUYUK KARAVAN" };
@@ -51,5 +52,6 @@ export default async function KassaHistoryPage({ searchParams }: { searchParams:
         </div>
       </article>) : <p className="admin-empty">Tarix yozuvlari topilmadi.</p>}
     </div></section>
+    <PageMotion/>
   </div>;
 }

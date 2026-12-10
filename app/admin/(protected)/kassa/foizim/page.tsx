@@ -14,6 +14,7 @@ import { getCommissions, getPeople, getShortages } from "@/lib/foizim/queries";
 import { byFrom, commissionRange, fromSuggestions, inRange, lastBy, percentText, wholeMonth, yearStats } from "@/lib/foizim/rules";
 import { money } from "@/lib/kassa/rules";
 import { deleteCommissionAction, deleteShortageAction, restoreFoizimAction } from "./actions";
+import { PageMotion } from "@/components/page-motion";
 import "@/components/admin/kassa/kassa.css";
 
 export const metadata: Metadata = { title: "Mening foizim — Admin | BUYUK KARAVAN" };
@@ -50,10 +51,10 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
       </div>
     </header>
     <div className="dokon-cards foizim-cards">
-      <div className="glass kassa-bal"><span>Shu oy qoldig‘i · {open.name}</span><Count value={open.result} currency="USD" className={open.result < 0 ? "is-debt" : "is-over"}/>
+      <div className="glass kassa-bal" data-card><span>Shu oy qoldig‘i · {open.name}</span><Count value={open.result} currency="USD" className={open.result < 0 ? "is-debt" : "is-over"}/>
         <dl><div><dt>Foiz kirimi</dt><dd className="amt-in">{money(open.in, "USD", true)}</dd></div><div><dt>Oyliklar</dt><dd className="amt-out">{money(-open.salary, "USD")}</dd></div><div><dt>Boshqa</dt><dd className="amt-out">{money(-open.other, "USD")}</dd></div></dl>
         {open.start !== 0 && <small>Oy boshi: {money(open.start, "USD")}</small>}</div>
-      <div className="glass kassa-bal"><span>Magazin kamomati</span><Count value={shortage} currency="USD" className={shortage ? "is-debt" : "is-zero"}/>
+      <div className="glass kassa-bal" data-card><span>Magazin kamomati</span><Count value={shortage} currency="USD" className={shortage ? "is-debt" : "is-zero"}/>
         <small>{preview ? `Oy oxirida ${money(preview, "USD")} ayriladi → ${money(shortage - preview, "USD")}` : shortages.length ? "Bu oy hozircha ayriladigan qoldiq yo‘q" : "Kamomat hali kiritilmagan"}</small>
         <Reveal className="foizim-prog"><em className="staff-prog" title={`${covered}% yopildi`}><u style={{ "--w": `${covered}%` } as React.CSSProperties}/></em></Reveal>
         <div className="foizim-btns"><Link className="chip" href={`${here}&shortage=new`} scroll={false}>＋ Kamomat qo‘shish</Link><Link className="chip" href={`${here}&history=1`} scroll={false}>Tarix</Link></div></div>
@@ -111,5 +112,6 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
         : <p className="kassa-empty">Hali kamomat yo‘q.</p>}
     </Sheet>}
     <KassaUndoToast restore={restoreFoizimAction}/>
+    <PageMotion/>
   </div>;
 }

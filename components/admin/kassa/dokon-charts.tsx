@@ -57,8 +57,7 @@ export function BarsChart({ rows, labels, tones, currency }: { rows: ChartRow[];
       </button>)}
       {low < 0 && <div className="dokon-zero" style={{ bottom: `${-low / span * 100}%` }}/>}
       {rows.length === 1 ? <i className="dokon-dot" style={{ bottom: `${(rows[0].line - low) / span * 100}%` }}/> : <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden>
-        <defs><linearGradient id="dokon-line" x1="0" x2="1"><stop stopColor="#7c5cff"/><stop offset="1" stopColor="#22d3ee"/></linearGradient></defs>
-        <path className="dokon-stroke" d={path} pathLength={1} fill="none" stroke="url(#dokon-line)" strokeWidth="3" vectorEffect="non-scaling-stroke"/>
+        <path className="dokon-stroke" d={path} pathLength={1} fill="none" stroke="currentColor" strokeWidth="3" vectorEffect="non-scaling-stroke"/>
       </svg>}
       {shown && <div className="dokon-tip" style={{ left: `clamp(75px, ${(active! + .5) / rows.length * 100}%, calc(100% - 75px))` }}><b>{shown.full}</b><span>{labels[0]}: {money(shown.a, currency)}</span><span>{labels[1]}: {money(shown.b, currency)}</span><span>{labels[2]}: {money(shown.line, currency)}</span></div>}
     </div>
@@ -96,9 +95,9 @@ export function DebtChart({ title, chart, debt, label, taken, given }: { title: 
         <em>{unit !== "day" || index % 3 === 0 || index === rows.length - 1 ? (unit === "day" || index % Math.ceil(rows.length / 8) === 0 ? row.label : "") : ""}</em>
       </button>)}
       <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden>
-        <defs><linearGradient id="debt-area" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#f59e0b" stopOpacity=".28"/><stop offset="1" stopColor="#f59e0b" stopOpacity="0"/></linearGradient></defs>
+        <defs><linearGradient id="debt-area" x1="0" y1="0" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".28"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
         <path className="debt-fill" d={`${path}L${(x(rows.length - 1) * 1000).toFixed(1)} 200L${(x(0) * 1000).toFixed(1)} 200Z`} fill="url(#debt-area)"/>
-        <path className="debt-stroke" d={path} pathLength={1} fill="none" stroke="#f59e0b" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
+        <path className="debt-stroke" d={path} pathLength={1} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
       </svg>
       {rows.map((row, index) => (row.a > 0 || row.b > 0) && <i key={row.full} className="debt-dot" style={{ left: `${x(index) * 100}%`, bottom: `${share(row.line) * 100}%` }}/>)}
       {chart.opening > 0 && <div className="debt-opening" style={{ bottom: `${share(chart.opening) * 100}%` }}><b>Boshlang‘ich qarz {money(chart.opening, "USD")}</b></div>}
@@ -107,14 +106,15 @@ export function DebtChart({ title, chart, debt, label, taken, given }: { title: 
   </section>;
 }
 
-const COLORS = ["#7c5cff", "#22d3ee", "#f59e0b", "#fb7185", "#34d399"];
+// Mono Lime: the biggest part lime, the rest grey shades (theme tokens, so Kunduzgi works too).
+const COLORS = ["var(--lime)", "var(--mut)", "var(--dim)", "var(--bd2)", "var(--s3)"];
 type Part = { name: string; value: number; pct: number };
 
 export function Donut({ parts }: { parts: Part[] }) {
   return <Reveal className="dokon-donut">
-    <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="58" stroke="rgba(255,255,255,.07)" pathLength={100}/>{parts.map((part, index) => {
-      const style = { "--d": part.pct, strokeDashoffset: -parts.slice(0, index).reduce((sum, item) => sum + item.pct, 0) } as React.CSSProperties;
-      return <circle key={part.name} className="dokon-seg" cx="75" cy="75" r="58" stroke={COLORS[index]} pathLength={100} style={style}/>;
+    <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="58" style={{ stroke: "var(--s2)" }} pathLength={100}/>{parts.map((part, index) => {
+      const style = { "--d": part.pct, stroke: COLORS[index], strokeDashoffset: -parts.slice(0, index).reduce((sum, item) => sum + item.pct, 0) } as React.CSSProperties;
+      return <circle key={part.name} className="dokon-seg" cx="75" cy="75" r="58" pathLength={100} style={style}/>;
     })}</svg>
     <ul>{parts.map((part, index) => <li key={part.name}><i style={{ background: COLORS[index] }}/>{part.name}<b>{part.pct}%</b></li>)}</ul>
   </Reveal>;
@@ -136,7 +136,7 @@ export function KassaPanels({ charts, debts, latest }: { charts: Record<Currency
 }
 
 type Month = { label: string; full: string; sum: number; cum: number | null; current: boolean };
-/** "Mening foizim · oylar bo‘yicha": monthly bars (this month purple) on the left axis, the running year total on the right (DebtChart's plot and animation). */
+/** "Mening foizim · oylar bo‘yicha": monthly bars (this month lime) on the left axis, the running year total on the right (DebtChart's plot and animation). */
 export function CommissionChart({ months }: { months: Month[] }) {
   const [active, setActive] = useState<number | null>(null), drawn = months.filter(month => month.cum !== null);
   const left = barAxis(Math.max(...months.map(month => month.sum))), top = left[left.length - 1];
@@ -155,9 +155,9 @@ export function CommissionChart({ months }: { months: Month[] }) {
         <em>{month.label}</em>
       </button>)}
       {drawn.length > 1 && <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden>
-        <defs><linearGradient id="foizim-area" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#22d3ee" stopOpacity=".22"/><stop offset="1" stopColor="#22d3ee" stopOpacity="0"/></linearGradient></defs>
+        <defs><linearGradient id="foizim-area" x1="0" y1="0" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
         <path className="debt-fill" d={`${path}L${(x(drawn.length - 1) * 1000).toFixed(1)} 200L${(x(0) * 1000).toFixed(1)} 200Z`} fill="url(#foizim-area)"/>
-        <path className="debt-stroke" d={path} pathLength={1} fill="none" stroke="#22d3ee" strokeWidth="3" vectorEffect="non-scaling-stroke"/>
+        <path className="debt-stroke" d={path} pathLength={1} fill="none" stroke="currentColor" strokeWidth="3" vectorEffect="non-scaling-stroke"/>
       </svg>}
       {drawn.map((month, index) => <i key={month.full} className="debt-dot foizim-dot" style={{ left: `${x(index) * 100}%`, bottom: `${month.cum! / high * 100}%`, animationDelay: `${2.2 + index * .08}s` }}/>)}
       {shown && <div className="debt-tip" style={{ left: `clamp(85px, ${x(active!) * 100}%, calc(100% - 85px))` }}><b>{shown.full}</b><span>Oylik<u>{money(shown.sum, "USD")}</u></span>{shown.cum !== null && <span>Yig‘ma<u>{money(shown.cum, "USD")}</u></span>}</div>}

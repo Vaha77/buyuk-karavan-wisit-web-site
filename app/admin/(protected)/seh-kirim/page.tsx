@@ -4,7 +4,10 @@ import { requireRole } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
-import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, toggleKirimAction, voidMessageAction } from "./actions";
+import { PageMotion } from "@/components/page-motion";
+import { StatCounter } from "@/components/ui/aurora";
+import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, voidMessageAction } from "./actions";
+import { KirimForm } from "./kirim-form";
 import { SehSearch } from "./search";
 import "./seh-kirim.css";
 
@@ -40,29 +43,30 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
   const [year, monthNo] = month.key.split("-").map(Number);
   const months = monthList(first ? local(first.docDate).slice(0, 7) : null, month.key, sehMonth().key).map(key => ({ key, label: `${MONTH_NAMES[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}` }));
 
-  return <div className="sk">
-    <h1>{tab.label} — oldi-berdi</h1>
+  return <div className="seh-page">
+    <h1>{tab.label} — <em>oldi-berdi</em></h1>
     <p className="sk-sub">Faqat {tab.group} guruhidan · sariq qator — hali kirim qilinmagan</p>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
     {/^\d+-\d+$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.</p>}
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
+    <nav className="sk-kpis" aria-label="Holat">
+      <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
+      <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <StatCounter value={counts.done}/></Link>
+      <Link href={query({ status: "pending" })} className={`sk-kpi pending${status === "pending" ? " on" : ""}`} aria-current={status === "pending" ? "true" : undefined} data-card><small>⏳ Kirim qilinmagan</small> <StatCounter value={counts.pending}/></Link>
+    </nav>
+    <div className="sk-panel">
     <nav className="sk-bar" aria-label="Filtrlar">
-      {(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}
+      <span className="seg sk-seg">{(Object.keys(TABS) as Array<keyof typeof TABS>).map(key => <Link key={key} href={`/admin/seh-kirim?src=${key}&month=${month.key}`} className={key === tabKey ? "on" : ""} aria-current={key === tabKey ? "page" : undefined}>{TABS[key].label}</Link>)}</span>
       <SehSearch key={search.q ?? ""} value={search.q ?? ""} base={query({ q: undefined })}/>
-      <span className="sk-pills">
-        <Link href={query({ status: undefined })} className={`sk-pill all${status ? "" : " on"}`} aria-current={status ? undefined : "true"}>Jami <b>{counts.all}</b></Link>
-        <Link href={query({ status: "done" })} className={`sk-pill done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined}>✓ Kirim qilingan <b>{counts.done}</b></Link>
-        <Link href={query({ status: "pending" })} className={`sk-pill pending${status === "pending" ? " on" : ""}`} aria-current={status === "pending" ? "true" : undefined}>⏳ Kirim qilinmagan <b>{counts.pending}</b></Link>
-      </span>
-      <details className="sk-month"><summary>{MONTH_NAMES[monthNo - 1]} {year} ▾</summary><div>{months.map(item => <Link key={item.key} href={query({ month: item.key })} className={item.key === month.key ? "on" : ""}>{item.label}</Link>)}</div></details>
-      <a href={`/admin/seh-kirim/export?src=${tabKey}&month=${month.key}${search.q ? `&q=${encodeURIComponent(search.q)}` : ""}${status ? `&status=${status}` : ""}`}>📥 Excel</a>
+      <details className="sk-month"><summary>{MONTH_NAMES[monthNo - 1]} {year} ▾</summary><div>{months.map(item => <Link key={item.key} href={query({ month: item.key })} className={item.key === month.key ? "on" : ""} aria-current={item.key === month.key ? "true" : undefined}>{item.label}</Link>)}</div></details>
+      <a className="btn-ghost" href={`/admin/seh-kirim/export?src=${tabKey}&month=${month.key}${search.q ? `&q=${encodeURIComponent(search.q)}` : ""}${status ? `&status=${status}` : ""}`}>📥 Excel</a>
     </nav>
     {search.name && <p className="sk-filter">Filtr: <b>{totals.find(total => total.normName === search.name)?.name ?? search.name}</b> <Link href={query({ name: undefined, status: undefined })}>✕ olib tashlash</Link></p>}
 
-    <table className="sk-table sk-list">
+    <div className="sk-wrap"><table className="sk-table sk-list">
       <thead><tr><th>Sana</th><th>Nomi</th><th className="c">Soni</th><th>{tab.who}</th><th className="c">Kirim</th></tr></thead>
       <tbody>
-        {shown.map(row => <tr key={row.id} className={row.void ? "void" : row.kirimAt ? "ok" : "no"}>
+        {shown.map(row => <tr key={row.id} className={row.void ? "void" : row.kirimAt ? "ok" : "no row-pending"}>
           <td data-label="Sana">{ddmm(row.docDate)} {time(row.message.sentAt)}</td>
           <td data-label="Nomi">
             <span className="sk-name">{row.name}</span>
@@ -77,20 +81,17 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           <td data-label={tab.who}>{row.person ?? "—"}</td>
           <td data-label="Kirim" className="c">
             {row.void ? <span className="sk-muted">{row.message.deletedAt ? "o‘chirilgan" : "bekor qilingan"}</span>
-              : <form action={toggleKirimAction}><input type="hidden" name="id" value={row.id}/><input type="hidden" name="on" value={row.kirimAt ? "0" : "1"}/>
-                {row.kirimAt
-                  ? <button type="submit" className="sk-done" title={`${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish`}>✓ {ddmm(row.kirimAt)}</button>
-                  : <button type="submit" className="sk-btn">Kirim qildim</button>}
-              </form>}
+              : <KirimForm id={row.id} name={row.name} done={row.kirimAt ? `✓ ${ddmm(row.kirimAt)}` : null} title={row.kirimAt ? `${row.kirimBy?.name ?? "—"}, ${ddmm(row.kirimAt)} ${time(row.kirimAt)} — bosib bekor qilish` : undefined}/>}
           </td>
         </tr>)}
         {!shown.length && <tr><td colSpan={5} className="sk-empty">Bu oyda yozuv yo‘q.</td></tr>}
       </tbody>
-    </table>
+    </table></div>
+    </div>
 
-    <section className="sk-sum">
+    <section className="sk-sum sk-panel">
       <h2>Oy yakuni</h2>
-      <table className="sk-table">
+      <div className="sk-wrap"><table className="sk-table">
         <thead><tr><th>Nomi</th><th className="r">Chiqdi</th><th className="r">Kirim</th><th className="r">Farq</th></tr></thead>
         <tbody>
           {totals.map(total => <tr key={total.normName}>
@@ -100,7 +101,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
           </tr>)}
           {!totals.length && <tr><td colSpan={4} className="sk-empty">—</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </section>
 
     <details className="sk-cfg">
@@ -120,5 +121,6 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       <form action={renormalizeAction}><button type="submit" className="sk-link">Nomlarni qayta hisoblash (tekshirish xabarlarini qayta o‘qish)</button></form>
       <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
     </details>
+    <PageMotion/>
   </div>;
 }
