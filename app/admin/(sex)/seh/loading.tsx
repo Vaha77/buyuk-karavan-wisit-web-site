@@ -1,5 +1,3 @@
-import { SexListSkeleton } from "@/components/admin/skeletons";
+import { PageLoader } from "@/components/page-loader";
 
-export default function Loading() {
-  return <SexListSkeleton/>;
-}
+export default PageLoader;

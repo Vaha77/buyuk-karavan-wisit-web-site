@@ -249,11 +249,16 @@ test("“Sehda ishlanmoqda” timer text and the overdue mark", async () => {
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.sx-wave-fill,\.sx-wrench\{animation:none\}/);
 });
 
-test("loading screens: each section has its own skeleton; shimmer, bar and spinner respect reduced motion", async () => {
-  const expected = { "app/admin/(sex)/seh/loading.tsx": "SexListSkeleton", "app/admin/(sex)/seh/new/loading.tsx": "SexNewSkeleton", "app/admin/(protected)/loading.tsx": "GenericSkeleton", "app/admin/(protected)/prays/loading.tsx": "PraysSkeleton", "app/admin/(protected)/customers/loading.tsx": "CustomersSkeleton", "app/admin/(protected)/sales-plan/loading.tsx": "SalesPlanSkeleton", "app/admin/(seller)/my/loading.tsx": "MySkeleton", "app/admin/loading.tsx": "ShellSkeleton" };
-  for (const [file, component] of Object.entries(expected)) assert.match(await readFile(new URL(`../${file}`, import.meta.url), "utf8"), new RegExp(`<${component}/>`), file);
+test("loading screens: every admin route shows the PageLoader on --bg (no white skeleton); loader, bar and shimmer respect reduced motion", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const files = (await readdir(new URL("../app/admin", import.meta.url), { recursive: true })).filter(file => file.replace(/\\/g, "/").endsWith("loading.tsx"));
+  assert.ok(files.length >= 15);
+  for (const file of files) assert.match(await readFile(new URL(`../app/admin/${file.replace(/\\/g, "/")}`, import.meta.url), "utf8"), /export default PageLoader;|<PageLoader full\/>/, file);
+  const globals = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(globals, /\.page-loader\{[^}]*background:var\(--bg\)/);
+  assert.match(globals, /prefers-reduced-motion:reduce\)\{\.page-loader b,\.page-loader i:after\{animation:none\}/);
   const css = await readFile(new URL("../components/admin/feedback.css", import.meta.url), "utf8");
-  assert.match(css, /\.admin-nav-progress\{position:fixed;top:0;left:0;z-index:1000;height:3px;width:100%;background:var\(--lime\)/);
+  assert.match(css, /\.admin-nav-progress\{position:fixed;top:0;left:0;z-index:1000;height:2px;width:100%;background:var\(--lime\)/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.sk::after,\.admin-nav-progress\{animation:none/);
 });
 

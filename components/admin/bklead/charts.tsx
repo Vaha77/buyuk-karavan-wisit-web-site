@@ -78,7 +78,7 @@ export function PlanBars({ sales, plans, current, label }: { sales: number[]; pl
         {plan > 0 && <line x1={x - 2} x2={x + barWidth + 2} y1={y(plan)} y2={y(plan)} stroke="var(--chart-ink)" strokeWidth="2.5"/>}
         {value > 0 && (index === best || index + 1 === current) && <text x={x + barWidth / 2} y={peak - 5} textAnchor="middle" style={{ fill: "var(--bk-text)", fontWeight: 700 }}>{formatUsdK(value)}</text>}
         <text x={x + barWidth / 2} y={height - 5} textAnchor="middle">{monthLabel(index)}</text>
-        <g className="bk-bar-tip"><rect x={tipX} y="0" width={tipWidth} height="20" rx="5" fill="#12121c" stroke="rgba(255,255,255,.09)"/><text x={tipX + 6} y="14" style={{ fill: "#fff", fontWeight: 600 }}>{tip}</text></g>
+        <g className="bk-bar-tip"><rect x={tipX} y="0" width={tipWidth} height="20" rx="5" fill="var(--s2)" stroke="var(--bd2)"/><text x={tipX + 6} y="14" style={{ fill: "var(--tx)", fontWeight: 600 }}>{tip}</text></g>
       </g>;
     })}
   </svg>;

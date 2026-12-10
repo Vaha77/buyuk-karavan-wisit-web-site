@@ -1,5 +1,3 @@
-import { MySkeleton } from "@/components/admin/skeletons";
+import { PageLoader } from "@/components/page-loader";
 
-export default function Loading() {
-  return <MySkeleton/>;
-}
+export default PageLoader;

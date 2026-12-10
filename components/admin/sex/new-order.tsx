@@ -88,7 +88,7 @@ function DateField({ label, value, onChange }: { label: React.ReactNode; value: 
 /** "Kim uchun? *": search + avatar rows; the chosen seller stays on top with "Almashtirish". */
 function SellerPicker({ sellers, value, onChange }: { sellers: Seller[]; value: Seller | null; onChange: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  const avatar = (name: string) => <span aria-hidden style={{ width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: "var(--g)", color: "#fff", fontWeight: 800 }}>{name.trim().charAt(0).toUpperCase()}</span>;
+  const avatar = (name: string) => <span aria-hidden style={{ width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: "var(--lime)", color: "var(--ink)", fontWeight: 800 }}>{name.trim().charAt(0).toUpperCase()}</span>;
   const shown = sellers.filter(seller => seller.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="sx-card" style={{ gap: 10 }}>
     <span className="sx-section-label">Kim uchun? *</span>

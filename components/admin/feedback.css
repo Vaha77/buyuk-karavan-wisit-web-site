@@ -1,7 +1,7 @@
 /* Loading feedback for the whole admin: top progress bar, spinners, pending overlays and skeleton screens. */
 
 /* Top navigation bar (components/admin/feedback.tsx → NavigationProgress) */
-.admin-nav-progress{position:fixed;top:0;left:0;z-index:1000;height:3px;width:100%;background:var(--lime);box-shadow:0 0 10px rgba(215,243,74,.5);transform-origin:left;transform:scaleX(0);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .3s ease}
+.admin-nav-progress{position:fixed;top:0;left:0;z-index:1000;height:2px;width:100%;background:var(--lime);box-shadow:0 0 10px rgba(215,243,74,.5);transform-origin:left;transform:scaleX(0);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .3s ease}
 .admin-nav-progress.is-visible{opacity:1}
 
 /* Spinner inside buttons and overlays */
@@ -24,9 +24,9 @@
 .sk-split>.sk-side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .sk-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .sk{position:relative;overflow:hidden;display:block;border-radius:8px;background:var(--s2);max-width:100%}
-.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--s3),transparent);animation:sk-shimmer 1.3s ease-in-out infinite}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(215,243,74,.09),transparent);animation:sk-shimmer 1.3s ease-in-out infinite}
 .sk.is-round{border-radius:99px}
-.sk-table-row{display:grid;grid-template-columns:60px 70px 80px minmax(140px,2fr) 120px 120px minmax(140px,1.5fr) 110px 120px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
+
 .sk-table{overflow:hidden}
 @keyframes sk-shimmer{to{transform:translateX(100%)}}
 
@@ -36,13 +36,5 @@
 .bk-toast-ok{width:30px;height:30px;flex:none;border-radius:9px;background:var(--lime);color:var(--ink);display:grid;place-items:center;font-style:normal;font-weight:900}
 @keyframes bk-toast-in{from{opacity:0;transform:translateY(30px)}}
 @media(max-width:767px){.bk-toast{left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom))}}
-
-/* Shell skeleton: shown only while switching between admin sections with different layouts */
-.sk-shell{display:flex;width:100%;min-height:100dvh;position:relative;z-index:1}
-.sk-shell-side{width:246px;flex:none;background:color-mix(in srgb,var(--bg) 72%,transparent);border-right:1px solid var(--bd);padding:24px 16px;display:flex;flex-direction:column;gap:14px}
-.sk-shell-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.sk-shell-top{height:90px;background:transparent;border-bottom:1px solid var(--bd);display:flex;align-items:center;padding:0 36px;gap:16px}
-.sk-shell-body{padding:28px 36px}
-@media(max-width:850px){.sk-shell-side{display:none}.sk-shell-top{height:67px;padding:0 18px}.sk-shell-body{padding:23px 18px}}
 
 @media (prefers-reduced-motion:reduce){.sk::after,.admin-nav-progress{animation:none;transition:none}.sk::after{display:none}.bk-spinner{animation-duration:2.4s}}
