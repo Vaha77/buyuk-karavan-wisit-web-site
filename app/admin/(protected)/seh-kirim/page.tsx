@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { byStatus, DEFAULT_CHATS, kirimCounts, monthList, searchRows, summarize, type Source } from "@/lib/seh-kirim/core";
 import { getSehRows, sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
+import { StatCounter } from "@/components/ui/aurora";
 import { connectBotAction, editItemAction, importHistoryAction, linkOwnerAction, renormalizeAction, saveChatsAction, voidMessageAction } from "./actions";
 import { KirimForm } from "./kirim-form";
 import { SehSearch } from "./search";
@@ -49,9 +50,9 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
     {/^\d+-\d+$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.</p>}
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     <nav className="sk-kpis" aria-label="Holat">
-      <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <b data-count={counts.all}>{counts.all}</b></Link>
-      <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <b data-count={counts.done}>{counts.done}</b></Link>
-      <Link href={query({ status: "pending" })} className={`sk-kpi pending${status === "pending" ? " on" : ""}`} aria-current={status === "pending" ? "true" : undefined} data-card><small>⏳ Kirim qilinmagan</small> <b data-count={counts.pending}>{counts.pending}</b></Link>
+      <Link href={query({ status: undefined })} className={`sk-kpi all${status ? "" : " on"}`} aria-current={status ? undefined : "true"} data-card><small>Jami</small> <StatCounter value={counts.all}/></Link>
+      <Link href={query({ status: "done" })} className={`sk-kpi done${status === "done" ? " on" : ""}`} aria-current={status === "done" ? "true" : undefined} data-card><small>✓ Kirim qilingan</small> <StatCounter value={counts.done}/></Link>
+      <Link href={query({ status: "pending" })} className={`sk-kpi pending${status === "pending" ? " on" : ""}`} aria-current={status === "pending" ? "true" : undefined} data-card><small>⏳ Kirim qilinmagan</small> <StatCounter value={counts.pending}/></Link>
     </nav>
     <div className="sk-panel">
     <nav className="sk-bar" aria-label="Filtrlar">
