@@ -85,3 +85,23 @@ export function naqdStep(view: Pick<KassaView, "section" | "rowId">, choice: { i
 }
 /** On every Naqd / Oylik load: decided "yes" (by hand before this tab, or by a category rule) but not written yet → written now. */
 export const naqdToWrite = (views: KassaView[]) => views.filter(view => view.status === "included").map(view => ({ entryIds: [view.entryId], section: view.section || NAQD_SECTION }));
+/** One key per section name in the Naqd list: case, spaces and a trailing "." ignored ("Bositxon Aka" = "bositxon  aka."); old rows keep their names. */
+export const sectionKey = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim().replace(/\.+$/, "");
+/** The Naqd bo'lim select: Naqd (kassa) first, this month's CHIQIM sections, then the 10 with the most rows in `recent` (the last
+ *  3 months' CHIQIM rows in month + position order); every other name (`all`) goes to "Boshqa…". Duplicates show once. */
+export function sectionChoices(recent: Array<{ ym: string; isSection: boolean; name: string }>, ym: string, all: string[]) {
+  const label = new Map<string, string>(), used = new Map<string, number>(), mine: string[] = [];
+  const tidy = (name: string) => name.trim().replace(/\s+/g, " ").replace(/\.+$/, "");
+  let header = "", month = "";
+  for (const row of recent) {
+    if (row.ym !== month) { month = row.ym; header = ""; }
+    const key = sectionKey(row.name);
+    if (row.isSection) { header = key; if (!label.has(key)) label.set(key, tidy(row.name)); if (row.ym === ym) mine.push(key); }
+    else if (header) used.set(header, (used.get(header) ?? 0) + 1);
+  }
+  const top = [...used].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([key]) => key);
+  const main = [...new Set([sectionKey(NAQD_SECTION), ...mine, ...top])].filter(Boolean);
+  const others = new Map<string, string>();
+  for (const name of all) if (!main.includes(sectionKey(name)) && !others.has(sectionKey(name)) && sectionKey(name)) others.set(sectionKey(name), tidy(name));
+  return { main: main.map(key => key === sectionKey(NAQD_SECTION) ? NAQD_SECTION : label.get(key)!), others: [...others.values()].sort((a, b) => a.localeCompare(b)) };
+}

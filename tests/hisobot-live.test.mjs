@@ -185,3 +185,12 @@ test("Boss view: only sana, nomi, dona, narx, jami and the section flag", () => 
   assert.deepEqual(live.bossRow(row), { dateText: "03.12.30", name: "Br+20g uzi", qty: 1, price: 905, total: 905, isSection: false });
   for (const hidden of ["buyer", "source", "kirimAt", "late", "movedFrom", "lastEdit", "note", "groupDate"]) assert.equal(hidden in live.bossRow(row), false);
 });
+test("Naqd bo'lim select: Naqd (kassa) first, this month + top 10 of 3 months, duplicates merged, the rest under Boshqa", () => {
+  const rows = [["2030-10", "Bositxon Aka", 2], ["2030-11", "bositxon aka.", 1], ["2030-11", "Ijara", 3], ["2030-12", "Bositxon  aka", 0], ["2030-12", "Yangi", 0]]
+    .flatMap(([ym, name, n]) => [{ ym, isSection: true, name }, ...Array.from({ length: n }, () => ({ ym, isSection: false, name: "x" }))]);
+  const { main, others } = kassa.sectionChoices(rows, "2030-12", ["Bositxon Aka", "BOSITXON AKA", "Ijara.", "Avto", "avto ", "💵 Naqd (kassa)"]);
+  assert.equal(main[0], kassa.NAQD_SECTION);
+  assert.deepEqual(main, [kassa.NAQD_SECTION, "Bositxon Aka", "Yangi", "Ijara"]);
+  assert.deepEqual(others, ["Avto"]);
+  assert.equal(kassa.sectionKey(" Bositxon   AKA.. "), "bositxon aka");
+});

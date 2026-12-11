@@ -3,6 +3,7 @@
 import { formatCount } from "@/components/ui/aurora";
 import { getDb } from "@/lib/db";
 import type { Actor } from "@/lib/hisobot/sync";
+import { sectionChoices } from "@/lib/hisobot/kassa";
 import { naqdAuto } from "@/lib/hisobot/sync";
 import { sectionNames } from "./kassa-rules";
 import { NaqdList } from "./oy-yopish-client";
@@ -12,7 +13,12 @@ const sum = (values: Array<number | null>) => Math.round(values.reduce<number>((
 
 export async function Naqd({ ym, user }: { ym: string; user: Actor }) {
   const db = getDb();
-  const [kassa, sections, rules] = await Promise.all([naqdAuto(db, user, ym), sectionNames(), db.hisobotKassaRule.findMany({ select: { categoryId: true } })]);
+  const [year, month] = ym.split("-").map(Number), from = new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 7);
+  const [kassa, all, recent, rules] = await Promise.all([naqdAuto(db, user, ym), sectionNames(), db.hisobotRow.findMany({
+    where: { side: "CHIQIM", month: { ym: { gte: from, lte: ym } } }, orderBy: [{ month: { ym: "asc" } }, { position: "asc" }],
+    select: { isSection: true, name: true, month: { select: { ym: true } } },
+  }), db.hisobotKassaRule.findMany({ select: { categoryId: true } })]);
+  const sections = sectionChoices(recent.map(row => ({ ym: row.month.ym, isSection: row.isSection, name: row.name })), ym, all);
   if (!kassa) return <p className="hb-panel hb-empty">Oy topilmadi.</p>;
   const { views } = kassa, uzs = sum(views.filter(view => view.currency === "UZS").map(view => view.amount)), written = views.filter(view => view.rowId);
   return <section className="oy" aria-label="Naqd chiqim">
