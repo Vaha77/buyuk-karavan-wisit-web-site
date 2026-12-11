@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { register } from "node:module";
+
+register("./ts-resolve.mjs", import.meta.url);
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -41,20 +44,40 @@ test("Mono Lime: flat cards, CSS motion off for reduced-motion users", async () 
   assert.match(reveal, /prefers-reduced-motion: reduce/);
 });
 
-test("count-up: React's text nodes come back at the end, so a value changed meanwhile (34 → 5, a tab switch) is what shows", async () => {
-  const ts = (await import("typescript")).default, source = (await read("../components/ui/reveal.tsx")).replace(/\r\n/g, "\n");
-  const code = ts.transpileModule(source.slice(source.indexOf("function count("), source.indexOf("\n}\n", source.indexOf("function count(")) + 2), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  let now = 0; const frames = [];
-  const count = new Function("formatCount", "performance", "requestAnimationFrame", `${code}; return count;`)(String, { now: () => now }, fn => frames.push(fn));
-  const text = data => ({ nodeType: 3, data }), react = [text(""), text("34"), text("")]; // {prefix}{value}{suffix}
-  const el = { dataset: { count: "34" }, childNodes: react, get textContent() { return this.childNodes.map(node => node.data).join(""); },
-    set textContent(value) { this.childNodes = [text(value)]; }, replaceChildren(...nodes) { this.childNodes = nodes; } };
-  count(el);
-  now = 800; frames.shift()(now);
-  assert.notEqual(el.childNodes[0], react[0]); // mid count-up: the animation's own text
-  react[1].data = "5"; // React updates its (detached) node: the other tab's value
-  now = 1600; frames.shift()(now);
+// A fake element as React leaves a StatCounter: <b data-count>{prefix}{value}{suffix}</b> — three text nodes.
+const text = data => ({ nodeType: 3, data });
+const counter = count => {
+  const react = [text(""), text(String(count)), text("")];
+  return { react, el: { dataset: { count: String(count) }, childNodes: react, get textContent() { return this.childNodes.map(node => node.data).join(""); },
+    set textContent(value) { this.childNodes = [text(value)]; }, replaceChildren(...nodes) { this.childNodes = nodes; } } };
+};
+
+test("count-up text: React's nodes come back at the end, taken once even when a second count-up starts mid-way", async () => {
+  const { countText } = await import("../lib/count-text.ts"), { react, el } = counter(34);
+  const first = countText(el);
+  first.write("17");
+  const second = countText(el); // a second count-up while the first runs: still React's nodes, not "17"
+  react[1].data = "5"; // React updates its detached node (a tab switch)
+  second.write("20"); first.end();
   assert.equal(el.textContent, "5");
-  assert.equal(el.childNodes[1], react[1]);
-  assert.equal(frames.length, 0);
+  second.end();
+  assert.deepEqual([el.textContent, el.childNodes[1]], ["5", react[1]]);
+  const reveal = await read("../components/ui/reveal.tsx"), motion = await read("../lib/motion.ts");
+  assert.match(reveal, /const text = countText\(el\);[\s\S]*text\.write\([\s\S]*else text\.end\(\);/);
+  assert.doesNotMatch(reveal + motion, /\.textContent = /);
+});
+
+test("countUp (GSAP, seh-kirim KPIs): 34 → 5 during the count-up and after it, also counted up twice → 5 in the DOM", async () => {
+  globalThis.window ??= { matchMedia: () => ({ matches: false }) };
+  const { countUp } = await import("../lib/motion.ts"), wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const { react, el } = counter(34), root = { querySelectorAll: () => [el] };
+  countUp(root);
+  await wait(300);
+  assert.notEqual(el.childNodes[0], react[0]); // counting
+  countUp(root); // e.g. the page motion running again
+  react[1].data = "5"; el.dataset.count = "5";
+  await wait(1500);
+  assert.deepEqual([el.textContent, el.childNodes[1]], ["5", react[1]]);
+  react[1].data = "7"; // after the count-up React writes straight into the DOM
+  assert.equal(el.textContent, "7");
 });

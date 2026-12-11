@@ -2,18 +2,19 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { countText } from "@/lib/count-text";
 import { formatCount } from "./aurora";
 
 const STAGGER = 110;
 
-// React's own text nodes are put back at the end: a new value React wrote into them meanwhile (a tab switch) shows, not the old count.
 function count(el: HTMLElement) {
-  const to = Number(el.dataset.count), pre = el.dataset.pre ?? "", suf = el.dataset.suf ?? "", start = performance.now(), nodes = [...el.childNodes];
+  const to = Number(el.dataset.count), pre = el.dataset.pre ?? "", suf = el.dataset.suf ?? "", start = performance.now();
   if (!Number.isFinite(to)) return;
+  const text = countText(el);
   const frame = (now: number) => {
     const k = Math.min(1, (now - start) / 1600);
-    if (k < 1) { el.textContent = pre + formatCount(to * (1 - (1 - k) ** 4)) + suf; requestAnimationFrame(frame); }
-    else el.replaceChildren(...nodes);
+    if (k < 1) { text.write(pre + formatCount(to * (1 - (1 - k) ** 4)) + suf); requestAnimationFrame(frame); }
+    else text.end();
   };
   requestAnimationFrame(frame);
 }
