@@ -1,6 +1,7 @@
 // "Kassa chiqimlari filtri" (Oy yopish), pure (tests/hisobot-live.test.mjs): each kassa chiqim of the month → yes / no for the
 // hisobot, so'm → $ at the month's rate, the Excel-style text, merging and the "o'zgardi" check. KassaEntry is never changed.
-import type { KassaCheck } from "./live";
+import { sectionKey, type KassaCheck } from "./live";
+export { sectionKey };
 
 export type Currency = "USD" | "UZS";
 export type KassaEntryInput = { id: string; amount: number; currency: Currency; note: string; categoryId: string; occurredAt: Date; updatedAt: Date; deleted?: boolean };
@@ -78,20 +79,21 @@ export function pickTransfer<G extends { entryIds: string[] }>(groups: G[], view
 export const NAQD_SECTION = "💵 Naqd (kassa)";
 /** What a card button does: "✓ Hisobotga" (include, section) writes the row now; "✗ Meniki emas" / "↺ qaytarish" (null) drop a
  *  written row; another section on a written row = drop + write under it. The same section again changes nothing (never twice). */
-export function naqdStep(view: Pick<KassaView, "section" | "rowId">, choice: { include: boolean | null; section?: string | null }) {
-  const section = choice.include ? choice.section?.trim() || view.section || NAQD_SECTION : null;
-  const same = !!view.rowId && choice.include === true && section === (view.section || NAQD_SECTION);
+export const YOLKIRA = "Yo'lkira";
+/** The card's bo'lim until one is chosen: "yolkira / yo'lkira / yo'l kira" in the note → Yo'lkira, else Naqd (kassa). */
+export const naqdDefault = (view: Pick<KassaView, "section" | "note">) => view.section || (/yo['’‘ʻʼ`]?l\s*kira/i.test(view.note ?? "") ? YOLKIRA : NAQD_SECTION);
+export function naqdStep(view: Pick<KassaView, "section" | "rowId" | "note">, choice: { include: boolean | null; section?: string | null }) {
+  const section = choice.include ? choice.section?.trim() || naqdDefault(view) : null;
+  const same = !!view.rowId && choice.include === true && section === naqdDefault(view);
   return { include: choice.include, section, drop: !!view.rowId && !same, write: choice.include === true && !same };
 }
 /** On every Naqd / Oylik load: decided "yes" (by hand before this tab, or by a category rule) but not written yet → written now. */
-export const naqdToWrite = (views: KassaView[]) => views.filter(view => view.status === "included").map(view => ({ entryIds: [view.entryId], section: view.section || NAQD_SECTION }));
-/** One key per section name in the Naqd list: case, spaces and a trailing "." ignored ("Bositxon Aka" = "bositxon  aka."); old rows keep their names. */
-export const sectionKey = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim().replace(/\.+$/, "");
-/** The Naqd bo'lim select: Naqd (kassa) first, this month's CHIQIM sections, then the 10 with the most rows in `recent` (the last
+export const naqdToWrite = (views: KassaView[]) => views.filter(view => view.status === "included").map(view => ({ entryIds: [view.entryId], section: naqdDefault(view) }));
+/** The Naqd bo'lim select (names merged by sectionKey; old rows keep their names): Naqd (kassa), Yo'lkira, this month's CHIQIM sections, then the 10 with the most rows in `recent` (the last
  *  3 months' CHIQIM rows in month + position order); every other name (`all`) goes to "Boshqa…". Duplicates show once. */
 export function sectionChoices(recent: Array<{ ym: string; isSection: boolean; name: string }>, ym: string, all: string[]) {
-  const label = new Map<string, string>(), used = new Map<string, number>(), mine: string[] = [];
-  const tidy = (name: string) => name.trim().replace(/\s+/g, " ").replace(/\.+$/, "");
+  const label = new Map([NAQD_SECTION, YOLKIRA].map(name => [sectionKey(name), name] as const)), used = new Map<string, number>(), mine: string[] = [];
+  const tidy = (name: string) => name.trim().replace(/\s+/g, " ").replace(/[\d\s.,$]+$/, "") || name.trim();
   let header = "", month = "";
   for (const row of recent) {
     if (row.ym !== month) { month = row.ym; header = ""; }
@@ -100,8 +102,8 @@ export function sectionChoices(recent: Array<{ ym: string; isSection: boolean; n
     else if (header) used.set(header, (used.get(header) ?? 0) + 1);
   }
   const top = [...used].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([key]) => key);
-  const main = [...new Set([sectionKey(NAQD_SECTION), ...mine, ...top])].filter(Boolean);
+  const main = [...new Set([sectionKey(NAQD_SECTION), sectionKey(YOLKIRA), ...mine, ...top])].filter(Boolean);
   const others = new Map<string, string>();
   for (const name of all) if (!main.includes(sectionKey(name)) && !others.has(sectionKey(name)) && sectionKey(name)) others.set(sectionKey(name), tidy(name));
-  return { main: main.map(key => key === sectionKey(NAQD_SECTION) ? NAQD_SECTION : label.get(key)!), others: [...others.values()].sort((a, b) => a.localeCompare(b)) };
+  return { main: main.map(key => label.get(key)!), others: [...others.values()].sort((a, b) => a.localeCompare(b)) };
 }

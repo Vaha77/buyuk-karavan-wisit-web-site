@@ -186,11 +186,18 @@ test("Boss view: only sana, nomi, dona, narx, jami and the section flag", () => 
   for (const hidden of ["buyer", "source", "kirimAt", "late", "movedFrom", "lastEdit", "note", "groupDate"]) assert.equal(hidden in live.bossRow(row), false);
 });
 test("Naqd bo'lim select: Naqd (kassa) first, this month + top 10 of 3 months, duplicates merged, the rest under Boshqa", () => {
-  const rows = [["2030-10", "Bositxon Aka", 2], ["2030-11", "bositxon aka.", 1], ["2030-11", "Ijara", 3], ["2030-12", "Bositxon  aka", 0], ["2030-12", "Yangi", 0]]
+  const rows = [["2030-10", "Bositxon Aka", 2], ["2030-11", "bositxon aka.", 1], ["2030-11", "Ijara", 3], ["2030-12", "Bositxon  aka", 0], ["2030-12", "Yangi", 0], ["2030-12", "Yolkiralar", 0]]
     .flatMap(([ym, name, n]) => [{ ym, isSection: true, name }, ...Array.from({ length: n }, () => ({ ym, isSection: false, name: "x" }))]);
-  const { main, others } = kassa.sectionChoices(rows, "2030-12", ["Bositxon Aka", "BOSITXON AKA", "Ijara.", "Avto", "avto ", "💵 Naqd (kassa)"]);
+  const { main, others } = kassa.sectionChoices(rows, "2030-12", ["Bositxon Aka", "BOSITXON AKA", "Ijara.", "Avto", "avto ", "💵 Naqd (kassa)", "Yo'lkira 362,53$", "yo‘lkiralar."]);
   assert.equal(main[0], kassa.NAQD_SECTION);
-  assert.deepEqual(main, [kassa.NAQD_SECTION, "Bositxon Aka", "Yangi", "Ijara"]);
+  assert.deepEqual(main, [kassa.NAQD_SECTION, kassa.YOLKIRA, "Bositxon Aka", "Yangi", "Ijara"]);
   assert.deepEqual(others, ["Avto"]);
-  assert.equal(kassa.sectionKey(" Bositxon   AKA.. "), "bositxon aka");
+  assert.equal(kassa.sectionKey(" Bositxon   AKA.. "), kassa.sectionKey("bositxon aka"));
+  assert.equal(kassa.naqdDefault({ section: null, note: "Yolkira ucs 2 res" }), kassa.YOLKIRA);
+  assert.equal(kassa.naqdDefault({ section: null, note: "yo‘l kira" }), kassa.YOLKIRA);
+  assert.equal(kassa.naqdDefault({ section: null, note: "Obed" }), kassa.NAQD_SECTION);
+  assert.equal(kassa.naqdStep({ section: null, rowId: null, note: "Yolkira ucs 2 res" }, { include: true }).section, kassa.YOLKIRA);
+  const rowsOf = list => list.map(([id, isSection, total = 0]) => ({ id, isSection, total }));
+  const shown = live.hideEmptySections(rowsOf([["naqd", true], ["ijara", true], ["r1", false, 5], ["new", true], ["last", true]]), "new");
+  assert.deepEqual(shown.map(row => row.id), ["ijara", "r1", "new"]);
 });

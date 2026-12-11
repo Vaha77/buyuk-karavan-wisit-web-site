@@ -24,9 +24,13 @@ const CHIQIM_NOTE: Record<SehSource, string> = { SEH: "Seh → Ikromjon", UCS: "
 const SEH_CATEGORY: Record<SehSource, string> = { SEH: "Ikromjondan (seh)", UCS: "UCS" };
 /** An existing header counts when its keyword rule gives the source's category ("Ikromjon", "Ikromjondan"; "Dilshod UCS"). */
 export const isSehHeader = (source: SehSource, row: { isSection: boolean; name: string }) => row.isSection && categoryOf("KIRIM", row.name) === SEH_CATEGORY[source];
-const key = (name: string) => name.toLowerCase().replace(/['’‘ʻʼ`]/g, "").replace(/\s+/g, " ").trim();
-/** A kassa section by name (case, apostrophes and spaces ignored). */
-export const isNamedHeader = (name: string) => (row: { isSection: boolean; name: string }) => row.isSection && key(row.name) === key(name);
+/** One key per section name: case, apostrophes, spaces, a trailing amount / "." and "lar" ignored ("Yo'lkira 362,53$" = "Yolkiralar"). */
+export const sectionKey = (name: string) => name.toLowerCase().replace(/['’‘ʻʼ`]/g, "").replace(/[\d\s.,$]+$/, "").replace(/\s+/g, "").replace(/lar$/, "");
+/** A kassa section by name (sectionKey). */
+export const isNamedHeader = (name: string) => (row: { isSection: boolean; name: string }) => row.isSection && sectionKey(row.name) === sectionKey(name);
+/** Oylik CHIQIM: a header with no row under it (and no total) is not shown; `keep` = the row being edited. */
+export const hideEmptySections = <Row extends { id: string; isSection: boolean; total: number }>(rows: Row[], keep?: string | null) =>
+  rows.filter((row, index) => !row.isSection || !!row.total || row.id === keep || (!!rows[index + 1] && !rows[index + 1].isSection));
 
 type LayoutRow = { id: string; isSection: boolean; name: string };
 /** One side's rows (position order) with `mine` (ids, in their order) put at the start ("start", Seh/UCS: right after the header)
