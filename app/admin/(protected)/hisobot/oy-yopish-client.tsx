@@ -100,7 +100,7 @@ export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: str
             <span className={off ? "hb-dim" : "oy-ok"}>{off ? "✗ Meniki emas" : "✓ Hisobotda"}{view.auto && " (qoida)"}</span>
             {(view.status === "changed" || view.status === "deleted") && <button type="button" className="hb-link" disabled={closed || pending} onClick={() => run(() => reconfirmKassa(view.rowId!))}>
               <span className="oy-pill red">{view.status === "deleted" ? "o‘chirildi" : "o‘zgardi"}</span> qayta tasdiqlash</button>}
-            <button type="button" className="btn-ghost" disabled={closed || pending} onClick={() => decide(view, null)}>↺ qaytarish</button>
+            <button type="button" className="btn-ghost" disabled={closed || pending} onClick={() => confirm(`${view.note || "Bu chiqim"} — qaytarilsinmi? Hisobotdan ham o‘chadi.`) && decide(view, null)}>↺ qaytarish</button>
             {!ruled && view.categoryId && view.category && <button type="button" className="hb-link" disabled={pending}
               onClick={() => run(() => setKassaRule(view.categoryId!, !off, off ? null : picked[view.entryId] ?? view.section))}>⚙ Qoida: «{view.category}» = {off ? "Meniki emas" : "Hisobotga"}</button>}
           </>}

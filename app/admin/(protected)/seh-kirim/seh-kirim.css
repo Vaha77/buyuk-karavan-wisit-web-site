@@ -61,8 +61,8 @@
 .sk-buyer-in{width:170px;max-width:100%;padding:7px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:14px}
 .sk-buyer-in:focus-visible{outline:0;border-color:var(--lime);box-shadow:0 0 0 3px rgba(215,243,74,.18)}
 .sk-money{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sk-done{padding:4px;border:0;background:none;color:var(--limeTx);font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
-.sk-done:hover{text-decoration:underline}.sk-done:disabled{cursor:progress}
+.sk-done{padding:4px;color:var(--limeTx);font-size:13px;font-weight:800;white-space:nowrap;cursor:help}
+.sk-undo{margin-left:4px;padding:2px 8px;border:1px solid currentColor;border-radius:8px;background:none;color:var(--mut,inherit);cursor:pointer}.sk-undo:disabled{cursor:progress}
 .sk-more{display:inline;margin-left:6px;font-size:13px}.sk-more summary{display:inline;cursor:pointer;color:var(--dim);list-style:none}
 .sk-check{background:rgba(245,181,68,.12);color:var(--warnTx);border-radius:6px;padding:1px 6px;font-size:12px;font-weight:700}
 .sk-raw{white-space:pre-wrap;color:var(--mut);margin:6px 0;font-size:13px;overflow-wrap:anywhere}

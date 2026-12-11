@@ -13,7 +13,7 @@ function toast(text: string) {
   setTimeout(() => box.remove(), 2500);
 }
 
-/** chiqim: an IN row ("↑ Chiqim qildim", no buyer; `initial` = the UCS message's price). The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (click = undo).
+/** chiqim: an IN row ("↑ Chiqim qildim", no buyer; `initial` = the UCS message's price). The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (a label: who / when on hover) + "↺" (undo after a confirm).
  *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ and the buyer show at once; the counts follow on revalidation. */
 export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title, chiqim, initial }: { id: string; name: string; qty: number; price: number | null; sum: number | null; buyer: string | null; done: string | null; title?: string; chiqim?: boolean; initial?: number | null }) {
   const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
@@ -50,7 +50,9 @@ export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title
       <form ref={form} id={formId} action={submit} noValidate>
         <input type="hidden" name="id" value={id}/><input type="hidden" name="on" value={done ? "0" : "1"}/>
         {on
-          ? <button type="submit" className="sk-done" title={title} disabled={pending}>{done ?? "✓"}</button>
+          ? <><span className="sk-done" title={title}>{done ?? "✓"}</span>
+            <button type="submit" className="sk-undo" disabled={pending} aria-label={`${name} — ${chiqim ? "chiqim" : "kirim"}ni bekor qilish`}
+              onClick={event => { if (!confirm(`${name} ${chiqim ? "chiqim" : "kirim"}ini bekor qilasizmi? Hisobotdan ham o‘chadi.`)) event.preventDefault(); }}>↺</button></>
           : <button type="submit" className={`btn-g sk-btn${chiqim ? " sk-chiqim" : ""}`} disabled={pending}>{chiqim ? "↑ Chiqim qildim" : "Kirim qildim"}</button>}
       </form>
     </td>
