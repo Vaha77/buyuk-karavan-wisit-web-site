@@ -6,6 +6,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
+import { syncSehMessages } from "@/lib/hisobot/sync";
 import { SITE_URL } from "@/lib/site-url";
 import { createSehBot, type AiRow } from "./core";
 
@@ -40,4 +41,4 @@ async function analyze(text: string): Promise<AiRow[]> {
   return response.output_parsed.rows;
 }
 
-export const sehBot = () => createSehBot({ db: getDb(), secret: sehSecret(), analyze, tg: sehTg, siteUrl: SITE_URL });
+export const sehBot = () => createSehBot({ db: getDb(), secret: sehSecret(), analyze, tg: sehTg, siteUrl: SITE_URL, onChange: ids => syncSehMessages(getDb(), ids) });

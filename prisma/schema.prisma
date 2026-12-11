@@ -2348,6 +2348,9 @@ model SehItem {
   modelVariant String?   @db.VarChar(1)
   party        String?   @db.VarChar(12)
   partyNote    String?   @db.VarChar(60)
+  // Hisobot (lib/hisobot/sync.ts): the row its "Kirim qildim" made; the "Oy yopish" question while it waits.
+  hisobotRow   HisobotRow?
+  hisobotIssue HisobotIssue?
 
   @@index([source, docDate])
   @@index([source, kirimAt])
@@ -2366,9 +2369,15 @@ model HisobotMonth {
   ym        String       @unique @db.VarChar(7)
   sheetName String       @db.VarChar(60)
   title     String       @db.VarChar(300)
+  // Closed ("Oyni yopish"): only amounts change until reopened (reason in AuditLog). Imported months are closed.
+  closedAt   DateTime?
+  closedById String?
+  // The month's kassa rate (so'm per $): CBU's rate of the 1st by default, editable.
+  rateUzs    Decimal?    @db.Decimal(14, 2)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
   rows      HisobotRow[]
+  kassaLinks HisobotKassaLink[]
 }
 
 // position = Excel row order; dateText/name verbatim. isSection = a section header ("Ikromjondan", "X/R"); category overrides its keyword rule.
@@ -2389,7 +2398,57 @@ model HisobotRow {
   category    String?      @db.VarChar(40)
   createdById String?
   updatedAt   DateTime     @updatedAt
+  // Auto rows: SEH / UCS ("Kirim qildim", sehItemId) or KASSA (transferred chiqim). movedFrom: the group date's month
+  // when that month was closed ("⟵ Dekabrdan"). A Telegram edit recreates SehItems: the orphan (sehItemId null) is removed.
+  source      String?      @db.VarChar(5)
+  sehItemId   String?      @unique
+  sehItem     SehItem?     @relation(fields: [sehItemId], references: [id], onDelete: SetNull)
+  movedFrom   String?      @db.VarChar(7)
   month       HisobotMonth @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  kassaLinks  HisobotKassaLink[]
 
   @@index([monthId, side, position])
+}
+
+// "Oy yopish": a not-yet-kirim'd Seh/UCS row's question (SAVOL | JAVOB_YOQ | QAYTARILDI | TOPILMADI | KIRIM); history in AuditLog.
+model HisobotIssue {
+  id          String   @id @default(cuid())
+  sehItemId   String   @unique
+  sehItem     SehItem  @relation(fields: [sehItemId], references: [id], onDelete: Cascade)
+  status      String   @db.VarChar(12)
+  note        String?  @db.VarChar(300)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}
+
+// "Kassa chiqimlari filtri": one decision per kassa chiqim (KassaEntry is never changed; no FK, so a deleted entry is noticed).
+// snapshot = { amount, currency, updatedAt } at transfer time → "o'zgardi"; rowId: the HisobotRow it went into (several = merged).
+model HisobotKassaLink {
+  id           String       @id @default(cuid())
+  kassaEntryId String       @unique
+  monthId      String
+  include      Boolean?
+  section      String?      @db.VarChar(120)
+  text         String?      @db.VarChar(300)
+  usdOverride  Decimal?     @db.Decimal(18, 2)
+  rowId        String?
+  auto         Boolean      @default(false)
+  snapshot     Json?
+  reviewedById String?
+  updatedAt    DateTime     @updatedAt
+  month        HisobotMonth @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  row          HisobotRow?  @relation(fields: [rowId], references: [id], onDelete: SetNull)
+
+  @@index([monthId])
+  @@index([rowId])
+}
+
+// A kassa category's standing decision ("Shaxsiy" → always no, "Oylik" → "Xodimlar oylik"); applied while no link exists.
+model HisobotKassaRule {
+  id         String   @id @default(cuid())
+  categoryId String   @unique
+  include    Boolean
+  section    String?  @db.VarChar(120)
+  updatedAt  DateTime @updatedAt
 }

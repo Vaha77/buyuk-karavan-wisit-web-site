@@ -17,7 +17,8 @@ export const compact = (value: number) => {
 
 /** Everything the dashboard draws. Period from–to (YYYY-MM) cuts every chart; `year` (default: the period's last) picks the
  *  kirim/chiqim KPIs, donuts and the month table; `compare` (default year − 1) is matched month by month (same months). */
-export function hisobotStats(chain: MonthTotals[], cats: CategoryTotal[], filter: StatsFilter = {}) {
+/** `pending` (lib/hisobot/live.ts pendingValue): the "Kutilmoqda" KPI — Seh/UCS items out in the group, not yet kirim'd. */
+export function hisobotStats(chain: MonthTotals[], cats: CategoryTotal[], filter: StatsFilter = {}, pending: { value: number; priced: number; count: number } | null = null) {
   const months = chain.filter(month => (!filter.from || month.ym >= filter.from) && (!filter.to || month.ym <= filter.to));
   const inPeriod = new Set(months.map(month => month.ym));
   const periodCats = cats.filter(item => inPeriod.has(item.ym));
@@ -76,6 +77,7 @@ export function hisobotStats(chain: MonthTotals[], cats: CategoryTotal[], filter
       astatka: { value: last?.qoldiq ?? 0, ym: last?.ym ?? null, start: first?.astatka ?? 0, pct: first && last ? pct(last.qoldiq, first.astatka) : null },
       kirim: versus("kirim"), chiqim: versus("chiqim"),
       best, worst, growth: { count: deltas.filter(item => item.delta > 0).length, total: deltas.length },
+      pending,
     },
     /** Astatka chain (month-end qoldiq), the growth / drop bars and the kirim / chiqim pairs — all months of the period. */
     series: months.map(month => ({ ym: month.ym, qoldiq: month.qoldiq, delta: delta(month), kirim: month.kirim, chiqim: month.chiqim })),

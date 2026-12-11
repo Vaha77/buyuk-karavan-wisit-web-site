@@ -2,7 +2,7 @@
 // (pure, tested); SVG drawn here; motion: SeasonMotion (card enters the viewport → .on; stats.css animates, none for reduced motion).
 import type { ReactNode } from "react";
 import { MONTHS_LONG } from "@/lib/dashboard/format";
-import { loadHisobot } from "@/lib/hisobot/queries";
+import { loadHisobot, loadPendingValue } from "@/lib/hisobot/queries";
 import { compact, hisobotStats, monthName, type HisobotStats as Stats } from "@/lib/hisobot/stats";
 import { formatCount } from "@/components/ui/aurora";
 import { SeasonMotion } from "../seh-kirim/season-charts";
@@ -24,11 +24,11 @@ const arrow = (pct: number | null, good: boolean) => pct === null ? <span classN
 const Count = ({ value, pre = "" }: { value: number; pre?: string }) => <b data-count={Math.abs(value)} data-pre={pre}>{pre}{formatCount(Math.abs(value))}</b>;
 
 export async function HisobotStats({ params }: { params: Params }) {
-  const { chain, cats } = await loadHisobot();
+  const [{ chain, cats }, pending] = await Promise.all([loadHisobot(), loadPendingValue()]);
   if (!chain.length) return <section className="hs" aria-label="Statistika"><p className="hs-empty">Hali hisobot yuklanmagan.</p></section>;
   const allYears = [...new Set(chain.map(month => Number(month.ym.slice(0, 4))))].reverse();
   const from = monthParam(params.from), to = monthParam(params.to);
-  const stats = hisobotStats(chain, cats, { year: yearParam(params.year), compare: yearParam(params.compare), from, to });
+  const stats = hisobotStats(chain, cats, { year: yearParam(params.year), compare: yearParam(params.compare), from, to }, pending);
   const { kpis, series, year } = stats, first = series[0], last = series.at(-1);
 
   return <section className="hs" aria-label="Statistika">
@@ -56,6 +56,8 @@ export async function HisobotStats({ params }: { params: Params }) {
           {kpis.worst && kpis.worst.delta < 0 && <span className="hs-dn">{monthName(kpis.worst.ym)}</span>}</Kpi>
         <Kpi icon="M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4M16 3v4" label="O‘sgan oylar" value={<b>{kpis.growth.count} / {kpis.growth.total}</b>}>
           <small>qolganlari — tushgan</small></Kpi>
+        {kpis.pending && <Kpi icon="M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z" label="Kirim qilinmagan qiymati" value={<Count value={kpis.pending.value}/>}>
+          <small>{kpis.pending.count} ta tovar{kpis.pending.priced < kpis.pending.count ? ` · ${kpis.pending.count - kpis.pending.priced} tasi narxsiz` : ""}</small></Kpi>}
       </div>
 
       <div className="hs-row hs-r1">

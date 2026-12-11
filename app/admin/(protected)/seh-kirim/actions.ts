@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site-url";
 import { countedName, normName, rowFields, setKirim } from "@/lib/seh-kirim/core";
 import { sehBot, sehSecret, sehTg } from "@/lib/seh-kirim/bot";
+import { syncSehMessages, syncSehRow } from "@/lib/hisobot/sync";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const done = () => revalidatePath("/admin/seh-kirim");
@@ -15,12 +16,13 @@ const done = () => revalidatePath("/admin/seh-kirim");
 export async function toggleKirimAction(form: FormData) {
   const user = await requireRole("SUPER_ADMIN");
   await setKirim(getDb(), text(form, "id"), user.id, text(form, "on") === "1", text(form, "price"), text(form, "buyer"));
+  await syncSehRow(getDb(), text(form, "id"), user);
   done();
 }
 
 /** A "tekshirish" row fixed by hand; a new quantity drops its kirim mark. */
 export async function editItemAction(form: FormData) {
-  await requireRole("SUPER_ADMIN");
+  const user = await requireRole("SUPER_ADMIN");
   const name = text(form, "name").slice(0, 200), qty = Number(text(form, "qty").replace(",", "."));
   const item = await getDb().sehItem.findUnique({ where: { id: text(form, "id") }, select: { id: true, qty: true, messageId: true, source: true, isReturn: true, party: true, partyNote: true } });
   if (!item || !name || !(qty > 0 && qty < 1e9)) return;
@@ -29,13 +31,15 @@ export async function editItemAction(form: FormData) {
     getDb().sehItem.update({ where: { id: item.id }, data: { name, normName: normName(name), ...rowFields(item.source, { ...item, name, counted: countedName(name) }), qty, manualEdited: true, ...(changed ? { kirimAt: null, kirimById: null, kirimPrice: null, kirimSum: null, buyer: null } : {}) } }),
     getDb().sehMessage.update({ where: { id: item.messageId }, data: { parseStatus: "OK" } }),
   ]);
+  await syncSehRow(getDb(), item.id, user);
   done();
 }
 
 /** A message deleted in Telegram (the bot is not told): its rows leave the totals; void=0 brings them back. */
 export async function voidMessageAction(form: FormData) {
-  await requireRole("SUPER_ADMIN");
+  const user = await requireRole("SUPER_ADMIN");
   await getDb().sehMessage.updateMany({ where: { id: text(form, "id") }, data: { void: text(form, "void") === "1" } });
+  await syncSehMessages(getDb(), [text(form, "id")], user);
   done();
 }
 
