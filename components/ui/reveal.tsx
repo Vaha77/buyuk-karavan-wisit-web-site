@@ -6,13 +6,14 @@ import { formatCount } from "./aurora";
 
 const STAGGER = 110;
 
+// React's own text nodes are put back at the end: a new value React wrote into them meanwhile (a tab switch) shows, not the old count.
 function count(el: HTMLElement) {
-  const to = Number(el.dataset.count), pre = el.dataset.pre ?? "", suf = el.dataset.suf ?? "", start = performance.now();
+  const to = Number(el.dataset.count), pre = el.dataset.pre ?? "", suf = el.dataset.suf ?? "", start = performance.now(), nodes = [...el.childNodes];
   if (!Number.isFinite(to)) return;
   const frame = (now: number) => {
     const k = Math.min(1, (now - start) / 1600);
-    el.textContent = pre + formatCount(to * (1 - (1 - k) ** 4)) + suf;
-    if (k < 1) requestAnimationFrame(frame);
+    if (k < 1) { el.textContent = pre + formatCount(to * (1 - (1 - k) ** 4)) + suf; requestAnimationFrame(frame); }
+    else el.replaceChildren(...nodes);
   };
   requestAnimationFrame(frame);
 }

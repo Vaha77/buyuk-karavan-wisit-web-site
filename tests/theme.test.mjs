@@ -40,3 +40,21 @@ test("Mono Lime: flat cards, CSS motion off for reduced-motion users", async () 
   assert.equal(reveal.match(/new IntersectionObserver/g)?.length, 1, "one observer for the whole site");
   assert.match(reveal, /prefers-reduced-motion: reduce/);
 });
+
+test("count-up: React's text nodes come back at the end, so a value changed meanwhile (34 → 5, a tab switch) is what shows", async () => {
+  const ts = (await import("typescript")).default, source = (await read("../components/ui/reveal.tsx")).replace(/\r\n/g, "\n");
+  const code = ts.transpileModule(source.slice(source.indexOf("function count("), source.indexOf("\n}\n", source.indexOf("function count(")) + 2), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let now = 0; const frames = [];
+  const count = new Function("formatCount", "performance", "requestAnimationFrame", `${code}; return count;`)(String, { now: () => now }, fn => frames.push(fn));
+  const text = data => ({ nodeType: 3, data }), react = [text(""), text("34"), text("")]; // {prefix}{value}{suffix}
+  const el = { dataset: { count: "34" }, childNodes: react, get textContent() { return this.childNodes.map(node => node.data).join(""); },
+    set textContent(value) { this.childNodes = [text(value)]; }, replaceChildren(...nodes) { this.childNodes = nodes; } };
+  count(el);
+  now = 800; frames.shift()(now);
+  assert.notEqual(el.childNodes[0], react[0]); // mid count-up: the animation's own text
+  react[1].data = "5"; // React updates its (detached) node: the other tab's value
+  now = 1600; frames.shift()(now);
+  assert.equal(el.textContent, "5");
+  assert.equal(el.childNodes[1], react[1]);
+  assert.equal(frames.length, 0);
+});
