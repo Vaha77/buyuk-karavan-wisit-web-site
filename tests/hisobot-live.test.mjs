@@ -24,6 +24,16 @@ test("Seh sync: kirim with a price → a row on the group date; not kirim'd / vo
   assert.deepEqual(live.planSehRow(item({ docDate: day(3, 11, 2026), kirimAt: day(20, 11, 2026) }), null, [{ ym: "2026-11", closed: true }, { ym: "2026-12", closed: false }]), { op: "none" });
 });
 
+test("Seh sync: Chiqim qildim → a CHIQIM row (group date, source note); Ikromjonniki / filter → nothing; cancel → deleted", () => {
+  const plan = live.planSehRow(item({ direction: "IN", kind: "CHIQIM", source: "UCS", qty: 2, kirimPrice: 1195 }), null, months);
+  assert.deepEqual([plan.op, plan.side, plan.ym], ["create", "CHIQIM", "2030-12"]);
+  assert.deepEqual(plan.fields, { dateText: "03.12.30", name: "Br+20g uzi", qty: 2, price: 1195, total: 2390, note: "UCS → Эшобод" });
+  for (const kind of ["HIDDEN", "FILTER", null]) assert.deepEqual(live.planSehRow(item({ direction: "IN", kind }), null, months), { op: "none" });
+  assert.equal(live.planSehRow(item({ direction: "IN", kind: "CHIQIM", historical: true }), null, months).op, "none");
+  assert.equal(live.planSehRow(item({ direction: "IN", kind: "CHIQIM", kirimAt: null, kirimPrice: null }), rowOf(plan), months).op, "delete");
+  assert.equal(live.planSehRow(item(), null, months).side, "KIRIM");
+});
+
 test("Seh sync: price / qty change updates the row, the same values do nothing, a cancel or void deletes it", () => {
   const row = rowOf(live.planSehRow(item(), null, months));
   assert.deepEqual(live.planSehRow(item(), row, months), { op: "none" });

@@ -20,6 +20,14 @@ export async function toggleKirimAction(form: FormData) {
   done();
 }
 
+/** UCS "Эшободдан келди": Meniki (ME → a chiqim row) / Ikromjonniki (IKROMJON → hidden, never in the Hisobot) / "" → back to the filter; not once chiqim'd. */
+export async function setOwnerAction(form: FormData) {
+  await requireRole("SUPER_ADMIN");
+  const owner = text(form, "owner");
+  await getDb().sehItem.updateMany({ where: { id: text(form, "id"), source: "UCS", direction: "IN", kirimAt: null }, data: { owner: owner === "ME" || owner === "IKROMJON" ? owner : null } });
+  done();
+}
+
 /** A "tekshirish" row fixed by hand; a new quantity drops its kirim mark. */
 export async function editItemAction(form: FormData) {
   const user = await requireRole("SUPER_ADMIN");

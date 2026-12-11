@@ -1,5 +1,6 @@
 // "Abdulvohid hisobot" stage 2, pure (tests/hisobot-live.test.mjs): the live month (Dekabr 2026 first), Seh/UCS "Kirim qildim"
 // → a KIRIM row, month open / closed, "Oy yopish" helpers and the boss view. The database side is lib/hisobot/sync.ts.
+import type { SehKind } from "../seh-kirim/core";
 import { categoryOf, nextYm } from "./core";
 
 export type SehSource = "SEH" | "UCS";
@@ -17,6 +18,9 @@ export const monthStart = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4
 // ── Sections ──
 /** The KIRIM section a source's rows go to (created with this name when the month has none). */
 export const SEH_SECTION: Record<SehSource, string> = { SEH: "Ikromjondan", UCS: "Dilshod UCS" };
+/** "Chiqim qildim" rows (sehKind CHIQIM): their CHIQIM section and the note naming where the goods went. */
+export const CHIQIM_SECTION: Record<SehSource, string> = { SEH: "Ikromjonga", UCS: "Dilshod UCS ga" };
+const CHIQIM_NOTE: Record<SehSource, string> = { SEH: "Seh → Ikromjon", UCS: "UCS → Эшобод" };
 const SEH_CATEGORY: Record<SehSource, string> = { SEH: "Ikromjondan (seh)", UCS: "UCS" };
 /** An existing header counts when its keyword rule gives the source's category ("Ikromjon", "Ikromjondan"; "Dilshod UCS"). */
 export const isSehHeader = (source: SehSource, row: { isSection: boolean; name: string }) => row.isSection && categoryOf("KIRIM", row.name) === SEH_CATEGORY[source];
@@ -62,12 +66,14 @@ export function monthsToOpen(months: MonthState[], nowYm: string) {
   return out;
 }
 
-export type SehItemInput = { id: string; source: SehSource; docDate: Date; name: string; qty: number; kirimAt: Date | null; kirimPrice: number | null; direction: string; void: boolean; historical?: boolean };
-export type SehRowFields = { dateText: string; name: string; qty: number; price: number; total: number };
-/** The row an item makes: only OUT, not void, not historical (already in the Excel import), kirim'd (on or after LIVE_FROM) with a price. */
+export type SehItemInput = { id: string; source: SehSource; docDate: Date; name: string; qty: number; kirimAt: Date | null; kirimPrice: number | null; direction: string; void: boolean; historical?: boolean; kind?: SehKind | null };
+export type SehRowFields = { dateText: string; name: string; qty: number; price: number; total: number; note?: string };
+/** The row an item makes: a KIRIM (OUT) or CHIQIM (sehKind) item, not void, not historical (already in the Excel import), kirim'd / chiqim'd
+ *  (on or after LIVE_FROM) with a price; a CHIQIM row's note names where it went. */
 export function sehRowFields(item: SehItemInput): SehRowFields | null {
-  if (item.void || item.historical || item.direction !== "OUT" || !item.kirimAt || item.kirimPrice === null || ymOf(item.kirimAt) < LIVE_FROM) return null;
-  return { dateText: dateText(item.docDate), name: item.name.slice(0, 300), qty: item.qty, price: item.kirimPrice, total: Math.round(item.qty * item.kirimPrice * 10_000) / 10_000 };
+  const kind = item.kind ?? (item.direction === "OUT" ? "KIRIM" : null); // kind: lib/seh-kirim/core.ts sehKind (server side)
+  if (item.void || item.historical || (kind !== "KIRIM" && kind !== "CHIQIM") || !item.kirimAt || item.kirimPrice === null || ymOf(item.kirimAt) < LIVE_FROM) return null;
+  return { dateText: dateText(item.docDate), name: item.name.slice(0, 300), qty: item.qty, price: item.kirimPrice, total: Math.round(item.qty * item.kirimPrice * 10_000) / 10_000, ...(kind === "CHIQIM" ? { note: CHIQIM_NOTE[item.source] } : {}) };
 }
 type ExistingRow = { id: string; ym: string } & SehRowFields;
 /** What syncing one item does: delete its row, update it in place (any month: amounts may change in a closed month too),
@@ -80,7 +86,7 @@ export function planSehRow(item: SehItemInput | null, row: ExistingRow | null, m
     return same ? { op: "none" as const } : { op: "update" as const, row, fields };
   }
   const docYm = ymOf(item!.docDate), ym = targetMonth(docYm, months);
-  return { op: "create" as const, ym, fields, movedFrom: ym && ym !== docYm ? docYm : null };
+  return { op: "create" as const, ym, fields, side: (fields.note ? "CHIQIM" : "KIRIM") as "KIRIM" | "CHIQIM", movedFrom: ym && ym !== docYm ? docYm : null };
 }
 
 // ── Month close ──

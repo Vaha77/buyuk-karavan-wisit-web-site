@@ -184,6 +184,18 @@ export function searchRows<T extends { name: string; normName: string; person: s
   return rows.filter(row => own(row) || (!named.has(row.message.id) && has(row.message.text)));
 }
 
+/** Abdulvohid as the giver of an IN row: Seh "abduvohid akadan oldim", UCS "Эшободдан келди" (person, any script). */
+const MINE = /abduvo|eshobod/;
+export const MINE_PERSON = ["abduvo", "абдуво", "eshobod", "эшобод"].map(text => ({ person: { contains: text, mode: "insensitive" as const } }));
+export type SehKind = "KIRIM" | "CHIQIM" | "FILTER" | "HIDDEN";
+/** OUT → KIRIM; an IN from Abdulvohid → CHIQIM (Seh), on UCS FILTER until "Meniki" (owner ME → CHIQIM) / "Ikromjonniki"
+ *  (IKROMJON → HIDDEN, never in the Hisobot); any other IN → null (not shown). On an IN row the kirim mark is "Chiqim qildim". */
+export function sehKind(row: { source: Source; direction: string; person?: string | null; owner?: string | null }): SehKind | null {
+  if (row.direction === "OUT") return "KIRIM";
+  if (!MINE.test(latin(row.person ?? ""))) return null;
+  return row.source === "SEH" || row.owner === "ME" ? "CHIQIM" : row.owner === "IKROMJON" ? "HIDDEN" : "FILTER";
+}
+
 type KirimRow = { kirimAt: Date | null; void?: boolean; counted?: boolean; kirimSum?: number | null };
 /** Waits for "Kirim qildim": not void, not yet in, and a unit ("$" lines, oil, kompressorsiz never wait). */
 const isPending = (row: KirimRow) => !row.void && !row.kirimAt && row.counted !== false;
@@ -222,7 +234,8 @@ export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, us
   const price = parsePrice(rawPrice), item = price ? await db.sehItem.findUnique({ where: { id }, select: { qty: true } }) : null;
   const kirimSum = item && price ? Math.round(Number(item.qty) * price * 100) / 100 : null;
   if (!price || kirimSum === null || !(kirimSum < 1e12)) return { count: 0 };
-  return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum, buyer: String(rawBuyer ?? "").trim().slice(0, 120).trim() || null } });
+  // A UCS IN row is chiqim only after "Meniki".
+  return db.sehItem.updateMany({ where: { id, kirimAt: null, OR: [{ direction: "OUT" }, { source: "SEH" }, { owner: "ME" }] }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum, buyer: String(rawBuyer ?? "").trim().slice(0, 120).trim() || null } });
 }
 
 type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string; migrate_to_chat_id?: number };
@@ -274,7 +287,7 @@ export function createSehBot(deps: {
       const prev = found >= 0 ? pool.splice(found, 1)[0] : null, same = prev && Number(prev.qty) === item.qty;
       if (prev?.kirimAt && !same) dropped.push(prev);
       const row = { ...item, ...(prev?.manualEdited ? { name: prev.name, normName: prev.normName, manualEdited: true } : {}) };
-      return { ...row, ...rowFields(source, row), source, historical: historical || (same ? prev.historical : false), kirimAt: historical ? sentAt : same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, kirimSum: same ? prev.kirimSum : null, buyer: same ? prev.buyer : null };
+      return { ...row, ...rowFields(source, row), source, historical: historical || (same ? prev.historical : false), kirimAt: historical ? sentAt : same ? prev.kirimAt : null, kirimById: same ? prev.kirimById : null, kirimPrice: same ? prev.kirimPrice : null, owner: same ? prev.owner : null, kirimSum: same ? prev.kirimSum : null, buyer: same ? prev.buyer : null };
     });
     const author = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || null;
     if (!existing) {

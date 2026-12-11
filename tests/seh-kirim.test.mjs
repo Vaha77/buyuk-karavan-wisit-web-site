@@ -63,6 +63,17 @@ test("AI rows are used only when every number is written in the message", async 
   assert.equal(failed.items[0].qty, 3);
 });
 
+test("chiqim: Seh «abduvohid akadan oldim» → CHIQIM, «aka oldi» → KIRIM; UCS «Эшободдан келди» → filter, Meniki / Ikromjonniki; price from 2*1195", async () => {
+  const at = new Date("2026-12-02T07:00:00Z"), kinds = (parsed, source, owner) => parsed.items.map(row => core.sehKind({ source, ...row, owner }));
+  assert.deepEqual(kinds(core.parseText("Truba f22 = 18.2 kg\nabduvohid akadan oldim", at), "SEH"), ["CHIQIM"]);
+  assert.deepEqual(kinds(core.parseText("Bitzer 6ge40 uzi = 1ta\nabduvohid aka oldi", at), "SEH"), ["KIRIM"]);
+  assert.deepEqual(kinds(core.parseText("Truba f22 = 2 kg\nTohir akadan oldim", at), "SEH"), [null]); // someone else's IN: not shown
+  const { parseUcs, ucsPrice } = await import("../lib/seh-kirim/ucs.ts"), text = "Эшободдан келди:\nBR 30 G = 2*1195 = 2390\nЭшободга бердик:\nDD 60 A = 1*670";
+  const parsed = parseUcs(text, at);
+  for (const [owner, kind] of [[null, "FILTER"], ["ME", "CHIQIM"], ["IKROMJON", "HIDDEN"]]) assert.deepEqual(kinds(parsed, "UCS", owner), [kind, "KIRIM"]);
+  assert.equal(ucsPrice(text, parsed.items[0].name), 1195);
+});
+
 function fakeDb(settings = {}) {
   const messages = [], items = [];
   settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
@@ -331,7 +342,7 @@ test("💰 Summa: the tab + month + q rows (status ignored), void out, narxi yoz
   assert.equal((await import("../lib/seh-kirim/price.ts")).usd(683), "$683.00");
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx");
   assert.match(page, /getSehRows\(source, month\)/);
-  assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)/);
+  assert.match(page, /counts = kirimCounts\(found\.filter\(row => row\.kind === "KIRIM"\)\), rows = byStatus\(found, status\)/);
   assert.match(page, /<div className="sk-kpi sum" data-card><small>💰 Summa<\/small> <b>\{usd\(counts\.sum\)\}<\/b><span>narxi yozilgan: \{counts\.priced\} ta<\/span><\/div>/);
 });
 
@@ -398,9 +409,9 @@ test("status buttons: 10 rows (6 done, 4 pending) → 10/6/4; status filters the
   assert.deepEqual(core.kirimCounts(priced), { all: 10, done: 6, pending: 4, sum: 0, priced: 0 });
   assert.equal(core.byStatus(priced, "pending").length, 4);
   assert.ok(core.summarize(priced, "SEH").every(total => total.normName !== "10g"));
-  assert.match(await source("lib/admin/shell-data.ts"), /i\.direction = 'OUT' AND i\.counted AND i\."kirimAt" IS NULL/);
+  assert.match(await source("lib/admin/shell-data.ts"), /\(i\.direction = 'OUT' OR \(i\.person ~\* '\(abduvo\|абдуво\|eshobod\|эшобод\)' AND \(i\.source = 'SEH' OR i\.owner IS DISTINCT FROM 'IKROMJON'\)\)\) AND i\.counted AND i\."kirimAt" IS NULL/);
   const page = await source("app/admin/(protected)/seh-kirim/page.tsx"), excel = await source("app/admin/(protected)/seh-kirim/export/route.ts");
-  assert.match(page, /counts = kirimCounts\(found\), rows = byStatus\(found, status\)[\s\S]*const totals = summarize\(rows, source\)/);
+  assert.match(page, /counts = kirimCounts\(found\.filter\(row => row\.kind === "KIRIM"\)\), rows = byStatus\(found, status\)[\s\S]*const totals = summarize\(rows, source\)/);
   assert.match(excel, /byStatus\(searchRows\(await getSehRows\(source, month\), params\.get\("q"\) \?\? undefined\), params\.get\("status"\)/);
 });
 
@@ -460,7 +471,7 @@ test("kirim with a buyer: saved trimmed (≤120), empty → null, undo / a qty e
   assert.match(await source("app/admin/(protected)/seh-kirim/export/route.ts"), /header: "Mijoz \/ izoh", key: "buyer"/);
   const form = await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), page = await source("app/admin/(protected)/seh-kirim/page.tsx");
   assert.match(form, /placeholder="Kimga sotildi yoki izoh"/);
-  assert.match(form, /\{on \? <span className="sk-buyer">\{buyer \?\? who\.trim\(\)\}<\/span>/); // shown at once, before revalidation
+  assert.match(form, /on \? <span className="sk-buyer">\{buyer \?\? who\.trim\(\)\}<\/span>/); // shown at once, before revalidation
   assert.match(page, /<th>\{tab\.who\}<\/th><th>Narx \(1 dona\)<\/th><th>Mijoz \/ izoh<\/th>/);
 });
 

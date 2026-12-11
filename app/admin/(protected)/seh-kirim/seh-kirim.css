@@ -94,3 +94,10 @@
   .sk-list .sk-empty::before{content:none}
   .sk-table th,.sk-table td{padding:8px}
 }
+/* Chiqim (an IN from Abdulvohid) red; UCS "Эшободдан келди" waits for Meniki / Ikromjonniki (yellow frame); Ikromjonniki greyed. */
+@media (min-width:641px){.sk-kpis:has(.sk-kpi:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}.sk-kpis:has(.sk-kpi:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}}.sk-kpi.chiqim b{color:var(--red)}
+.sk-list tr.sk-out td{box-shadow:inset 0 1px 0 var(--red),inset 0 -1px 0 var(--red)}.sk-list tr.sk-wait td{box-shadow:inset 0 1px 0 var(--lime),inset 0 -1px 0 var(--lime)}
+.sk-list tr.sk-off td{color:var(--dim)}
+.sk-dir{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}.sk-dir.FILTER{color:var(--warnTx);background:color-mix(in srgb,var(--warn) 14%,transparent)}.sk-dir.HIDDEN{color:var(--dim);background:var(--s3)}
+.btn-g.sk-chiqim{background:var(--red);border-color:var(--red);color:#fff}
+.sk-owner{display:flex;gap:6px;justify-content:center}

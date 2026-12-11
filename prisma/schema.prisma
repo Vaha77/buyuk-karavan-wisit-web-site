@@ -2341,6 +2341,8 @@ model SehItem {
   // counted=false: not a unit sold (kompressorsiz, oil, a "$" price line). UCS: family DD/DJ/FN/FNV + size + variant ("DD-160A"),
   // party DOKON/ADHAM/AKRAMJON/BOSITXON/SEH from the section header, partyNote the name in "(…)".
   historical   Boolean   @default(false)
+  // UCS "Эшободдан келди" (lib/seh-kirim/core.ts sehKind): ME ("Meniki" → chiqim) / IKROMJON (hidden, never in the Hisobot) / null (filter waits).
+  owner        String?   @db.VarChar(10)
   isReturn     Boolean   @default(false)
   counted      Boolean   @default(true)
   family       String?   @db.VarChar(3)

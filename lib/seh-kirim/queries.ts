@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "@/lib/db";
 import { tashkentYearMonth } from "@/lib/dashboard/period";
-import type { Source } from "./core";
+import { MINE_PERSON, sehKind, type Source } from "./core";
 
 
 const TZ = 5 * 3_600_000;
@@ -12,14 +12,14 @@ export function sehMonth(raw?: string) {
   return { key: `${year}-${String(month).padStart(2, "0")}`, from: new Date(Date.UTC(year, month - 1, 1) - TZ), to: new Date(Date.UTC(year, month, 1) - TZ) };
 }
 
-/** One tab's OUT rows of the month (Seh and UCS are never read together). */
+/** One tab's OUT rows and Abdulvohid's IN rows (chiqim / filter, kind) of the month (Seh and UCS are never read together). */
 export async function getSehRows(source: Source, month: { from: Date; to: Date }) {
   const rows = await getDb().sehItem.findMany({
-    where: { source, direction: "OUT", docDate: { gte: month.from, lt: month.to } },
+    where: { source, OR: [{ direction: "OUT" }, { direction: "IN", OR: MINE_PERSON }], docDate: { gte: month.from, lt: month.to } },
     include: { message: { select: { id: true, sentAt: true, void: true, deletedAt: true, parseStatus: true, text: true, author: true } }, kirimBy: { select: { name: true } } },
     orderBy: [{ docDate: "desc" }, { message: { sentAt: "desc" } }, { id: "asc" }],
   });
-  return rows.map(row => ({ ...row, qty: Number(row.qty), kirimPrice: row.kirimPrice === null ? null : Number(row.kirimPrice), kirimSum: row.kirimSum === null ? null : Number(row.kirimSum), void: row.message.void }));
+  return rows.map(row => ({ ...row, kind: sehKind(row), qty: Number(row.qty), kirimPrice: row.kirimPrice === null ? null : Number(row.kirimPrice), kirimSum: row.kirimSum === null ? null : Number(row.kirimSum), void: row.message.void }));
 }
 
 /** "Kimga / izoh" suggestions: the last 200 distinct buyers, then the active Doimiy mijozlar. */

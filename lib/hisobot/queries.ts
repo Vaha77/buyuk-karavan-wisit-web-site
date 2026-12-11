@@ -2,7 +2,7 @@ import "server-only";
 import { getDb } from "@/lib/db";
 import { categoryTotals, monthChain, nextYm, type Side } from "./core";
 import { dayKey } from "@/lib/dashboard/period";
-import { kirimCounts } from "@/lib/seh-kirim/core";
+import { kirimCounts, MINE_PERSON, sehKind } from "@/lib/seh-kirim/core";
 import { LIVE_FROM, daysSince, holders, monthStart, pendingValue, type SehSource } from "./live";
 
 const num = (value: { toString(): string } | null) => value === null ? null : Number(value);
@@ -72,7 +72,8 @@ export const monthHistory = (ym: string, take = 300) => getDb().auditLog.findMan
 
 /** The pending (not kirim'd) live items up to the month's end, with the issue, the author ("Chiqargan"), the receiver ("Olgan",
  *  the group's person) and the last known kirim price of the same name (for "pending value"). carried: from an earlier month. */
-const pendingWhere = (ym: string) => ({ direction: "OUT" as const, counted: true, kirimAt: null, docDate: { gte: monthStart(LIVE_FROM), lt: monthStart(nextYm(ym)) }, message: { void: false } });
+// all: also Abdulvohid's IN rows not yet chiqim'd / still in the UCS filter ("Ikromjonniki" ones never wait).
+const pendingWhere = (ym: string, all = false) => ({ ...(all ? { OR: [{ direction: "OUT" as const }, { direction: "IN" as const, OR: MINE_PERSON, owner: { not: "IKROMJON" } }, { direction: "IN" as const, OR: MINE_PERSON, owner: null }] } : { direction: "OUT" as const }), counted: true, kirimAt: null, docDate: { gte: monthStart(LIVE_FROM), lt: monthStart(nextYm(ym)) }, message: { void: false } });
 /** The yellow banner / tab badge: pending items up to the month's end, per source (cheap groupBy, no rows). */
 export async function pendingCounts(ym: string) {
   const groups = await getDb().sehItem.groupBy({ by: ["source"], where: pendingWhere(ym), _count: { _all: true } });
@@ -82,17 +83,17 @@ export async function pendingCounts(ym: string) {
 async function pendingItems(ym: string) {
   const db = getDb();
   const items = await db.sehItem.findMany({
-    where: pendingWhere(ym),
+    where: pendingWhere(ym, true),
     orderBy: [{ docDate: "asc" }, { id: "asc" }],
-    select: { id: true, source: true, docDate: true, name: true, normName: true, qty: true, person: true, message: { select: { author: true, sentAt: true } }, hisobotIssue: { select: { status: true, note: true, updatedAt: true } } },
+    select: { id: true, source: true, docDate: true, name: true, normName: true, qty: true, person: true, direction: true, owner: true, message: { select: { author: true, sentAt: true } }, hisobotIssue: { select: { status: true, note: true, updatedAt: true } } },
   });
   const prices = await db.sehItem.findMany({ where: { kirimPrice: { not: null }, normName: { in: [...new Set(items.map(item => item.normName))] } }, orderBy: { kirimAt: "desc" }, distinct: ["source", "normName"], select: { source: true, normName: true, kirimPrice: true } });
   const price = new Map(prices.map(item => [`${item.source}|${item.normName}`, Number(item.kirimPrice)]));
   return items.map(item => ({
     id: item.id, source: item.source as SehSource, groupDate: item.docDate, name: item.name, qty: Number(item.qty), author: item.message.author, receiver: item.person,
     status: item.hisobotIssue?.status ?? null, note: item.hisobotIssue?.note ?? null, days: item.hisobotIssue ? daysSince(item.hisobotIssue.updatedAt) : null,
-    knownPrice: price.get(`${item.source}|${item.normName}`) ?? null, carried: dayKey(item.docDate).slice(0, 7) < ym,
-  }));
+    knownPrice: price.get(`${item.source}|${item.normName}`) ?? null, carried: dayKey(item.docDate).slice(0, 7) < ym, kind: sehKind(item),
+  })).filter(item => item.kind);
 }
 
 /** "Oy yopish" (Seh + UCS): KPIs per source (group dona / messages, kirim'd, pending, edits / deletions the bot reported),
@@ -116,10 +117,10 @@ export async function getOyYopish(ym: string) {
   };
   return {
     kpis: { SEH: kpi("SEH"), UCS: kpi("UCS") },
-    pending, holders: holders(pending), pendingValue: pendingValue(pending),
+    pending, holders: holders(pending.filter(item => item.kind === "KIRIM")), pendingValue: pendingValue(pending.filter(item => item.kind === "KIRIM")),
     noBuyer: rows.filter(row => !row.void && row.kirimAt && row.kirimPrice !== null && !row.buyer).map(row => ({ id: row.id, source: row.source as SehSource, groupDate: row.docDate, name: row.name, qty: row.qty, price: Number(row.kirimPrice), kirimAt: row.kirimAt })),
   };
 }
 
 /** Statistika "Kutilmoqda" KPI: every pending live item up to this month, valued at its last known kirim price. */
-export const loadPendingValue = async (ym = dayKey(new Date()).slice(0, 7)) => pendingValue(await pendingItems(ym));
+export const loadPendingValue = async (ym = dayKey(new Date()).slice(0, 7)) => pendingValue((await pendingItems(ym)).filter(item => item.kind === "KIRIM"));
