@@ -64,7 +64,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       </nav>
     </header>
     {search.bot && BOT[search.bot] && <p className="sk-note" role="status">{BOT[search.bot]}</p>}
-    {/^\d+-\d+(-more)?$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar qayta o‘qildi, {search.renorm!.split("-")[1]} ta nom yangilandi.{search.renorm!.endsWith("-more") && " Vaqt tugadi — qolganini davom ettirish uchun yana bosing."}</p>}
+    {/^\d+-\d+(-more-\w*)?$/.test(search.renorm ?? "") && <p className="sk-note" role="status">Qayta hisoblandi: {search.renorm!.split("-")[0]} ta xabar, {search.renorm!.split("-")[1]} ta qator yangilandi (nom/tur/sana).{search.renorm!.includes("-more") && " Vaqt tugadi — qolganini davom ettirish uchun yana bosing."}</p>}
     {imported && <p className="sk-note" role="status">Tarix: {imported[0]} qo‘shildi, {imported[1]} dublikat, {imported[2]} tekshirish kerak{imported[3] ? `, ${imported[3]} noto‘g‘ri yozuv` : ""}.</p>}
     {stat ? <>
       <nav className="sk-bar" aria-label="Filtrlar">{tabs}</nav>
@@ -146,7 +146,7 @@ export default async function SehKirimPage({ searchParams }: { searchParams: Pro
       <p>Shaxsiy xabar (tahrir / o‘chirish): {settings?.sehOwnerChatId ? <b>Ulangan ✓</b> : "ulanmagan"}</p>
       {search.link && settings?.sehLinkCode && <p className="sk-note">Telegram’da oching: <a href={`https://t.me/krimchiqimyordamchibot?start=${settings.sehLinkCode}`}>t.me/krimchiqimyordamchibot</a> yoki botga yozing: <code>/start {settings.sehLinkCode}</code></p>}
       <form action={linkOwnerAction}><button type="submit" className="sk-link">Shaxsiy xabarni ulash</button></form>
-      <form action={renormalizeAction}><button type="submit" className="sk-link">Nomlarni qayta hisoblash (tekshirish xabarlarini qayta o‘qish)</button></form>
+      <form action={renormalizeAction}><input type="hidden" name="cursor" value={search.renorm?.split("-more-")[1] ?? ""}/><button type="submit" className="sk-link">Nomlarni qayta hisoblash (barcha xabarlar){search.renorm?.includes("-more") && " — davom ettirish"}</button></form>
       <form action={connectBotAction}><button type="submit" className="sk-link">Botni ulash (webhook, bir marta)</button></form>
     </details>
     <PageMotion/>

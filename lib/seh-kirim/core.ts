@@ -58,10 +58,13 @@ const MOTOR = /(?<![\p{L}\d.,])(\d{1,3})(?:([gz])(?!\p{L}*-?\d)|\s([gz])(?!\p{L}
 const HP = /(?<![\p{L}\d.,])(\d{1,3})\s?(?:hp|xp)(?!\p{L})/u; // "Qora mator 3hp" → 3, no G / Z ("Boshqa 3HP")
 /** The Statistika fields of a row, from its name only (brand words play no part): motor HP, G / Z, agregat / kompressor / qism.
  *  Bitzer and other model codes → no HP ("Bitzer va boshqa"). */
-export function classifyUnit(name: string): { motorHp: number | null; motorType: "G" | "Z" | null; unitKind: UnitKind } {
+export function classifyUnit(name: string, source: Source = "SEH"): { motorHp: number | null; motorType: "G" | "Z" | null; unitKind: UnitKind } {
   // "BR15G" → "br 15g": the BR brand glued to the HP (other letters before the HP still make a model code).
   const key = latin(name).replace(/(?<!\p{L})br(?=\d)/gu, "br "), motor = /bitzer/.test(key) ? null : key.match(MOTOR), hp = motor ? null : key.match(HP);
-  const unitKind = /[hx]avo|chiller|agr[ie]gat|v[ao]d[iy]a?noy|vozdush/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi|ustid|ustig)/u.test(key) ? "KOMPRESSOR" : "QISM";
+  // Excel-import shorthands of a whole unit (a motor named): water-cooled "suv", with its condenser "fn 180" / "FNV160", and at the
+  // seh the bare "BR 30Z" (at UCS that is a compressor model).
+  const whole = !!motor && (/(?<!\p{L})suv(?!\p{L})|(?<!\p{L})fn[vw]?\s?\d/u.test(key) || source === "SEH" && /^br[\s+-]*\d{1,3}\s?[gz]\s*$/.test(key));
+  const unitKind = whole || /[hx]avo|chiller|agr[ie]gat|v[ao]d[iy]a?n+oy|vozdush/.test(key) ? "AGREGAT" : /(?<!\p{L})(?:uzi|o['‘’`ʻʼ]?zi|ustid|ustig)/u.test(key) ? "KOMPRESSOR" : "QISM";
   return { motorHp: motor ? Number(motor[1]) : hp ? Number(hp[1]) : null, motorType: motor ? ((motor[2] ?? motor[3]).toUpperCase() as "G" | "Z") : null, unitKind };
 }
 /** false: not a unit that left (an agregat without its kompressor, compressor oil). */
@@ -76,7 +79,7 @@ export function ucsModel(name: string) {
 }
 /** Every field of a row that follows from its name (+ the parser's flags): classifyUnit, the UCS model, counted. */
 export const rowFields = (source: Source, row: { name: string } & Partial<RowFlags>) => ({
-  ...classifyUnit(row.name), ...(source === "UCS" ? ucsModel(row.name) : { family: null, modelSize: null, modelVariant: null }),
+  ...classifyUnit(row.name, source), ...(source === "UCS" ? ucsModel(row.name) : { family: null, modelSize: null, modelVariant: null }),
   counted: (row.counted ?? true) && countedName(row.name), isReturn: row.isReturn ?? false, party: row.party ?? null, partyNote: row.partyNote ?? null,
 });
 
@@ -383,24 +386,26 @@ export function createSehBot(deps: {
     return result;
   }
 
-  /** One-off "Qayta hisoblash" (idempotent): the "tekshirish" messages are read again through save (kirim marks and hand fixes
+  /** One-off "Qayta hisoblash" (idempotent): every message is read (historical and "Hisobot Excel" too); the "tekshirish" ones
+   *  (needsCheck: not the Excel import) again through save (kirim marks and hand fixes
    *  kept, no notice — the text is the same), then every row's normName and rowFields are recomputed: from its name, and the
    *  message flags (return, "$" line, UCS party) from the rule reader's row of the same name in its message; a docDate far before
    *  the message goes to the message's time (`recent`), except rows fixed by hand (manualEdited).
-   *  Pages of 200 messages by id; past the time budget it stops (done: false) and pressing again carries on (rows already right are skipped). */
-  async function renormalize(budgetMs = 240_000, pageSize = 200) {
-    const started = Date.now(), result = { reparsed: 0, renamed: 0, done: false };
-    for (let cursor: string | undefined; ;) {
-      const page = await db.sehMessage.findMany({ where: cursor ? { id: { gt: cursor } } : {}, orderBy: { id: "asc" }, take: pageSize, select: { id: true, source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true, parseStatus: true, void: true } });
-      if (!page.length) return { ...result, done: true };
-      for (const message of page) {
-        if (Date.now() - started > budgetMs) return result;
-        if (message.parseStatus !== "CHECK" || message.void) continue;
+   *  Pages of 200 messages by id; past the time budget it stops (done: false) with `cursor` (the last message done): the next
+   *  press passes it and carries on from there. */
+  async function renormalize(budgetMs = 240_000, pageSize = 200, cursor?: string) {
+    const started = Date.now(), result = { read: 0, reparsed: 0, renamed: 0, done: false };
+    for (; ;) {
+      const page = await db.sehMessage.findMany({ where: cursor ? { id: { gt: cursor } } : {}, orderBy: { id: "asc" }, take: pageSize, select: { id: true, source: true, chatId: true, tgMessageId: true, sentAt: true, editedAt: true, text: true, parseStatus: true, void: true, author: true } });
+      if (!page.length) return { ...result, done: true, cursor };
+      let todo = page; // the messages handled before the budget ran out
+      for (const [index, message] of page.entries()) {
+        if (Date.now() - started > budgetMs) { todo = page.slice(0, index); break; }
+        if (!needsCheck(message) || message.void) continue;
         await save(message.source, { message_id: Number(message.tgMessageId), date: message.sentAt.getTime() / 1000, edit_date: message.editedAt ? message.editedAt.getTime() / 1000 : undefined, chat: { id: Number(message.chatId) }, text: message.text }, true);
         result.reparsed++;
       }
-      if (Date.now() - started > budgetMs) return result;
-      const messages = new Map(page.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
+      const messages = new Map(todo.map(message => [message.id, { ...message, rows: null as Row[] | null }]));
       for (const item of await db.sehItem.findMany({ where: { messageId: { in: [...messages.keys()] } }, orderBy: { id: "asc" }, select: { id: true, messageId: true, source: true, name: true, normName: true, docDate: true, manualEdited: true, motorHp: true, motorType: true, unitKind: true, family: true, modelSize: true, modelVariant: true, counted: true, isReturn: true, party: true, partyNote: true } })) {
         const message = messages.get(item.messageId), key = normName(item.name);
         if (message) message.rows ??= (message.source === "UCS" ? parseUcs(message.text, message.sentAt) : parseText(message.text, message.sentAt)).items;
@@ -412,7 +417,9 @@ export function createSehBot(deps: {
         await db.sehItem.update({ where: { id: item.id }, data: next });
         result.renamed++;
       }
-      cursor = page[page.length - 1].id;
+      result.read += todo.length;
+      cursor = todo.at(-1)?.id ?? cursor;
+      if (todo.length < page.length) return { ...result, cursor };
     }
   }
 
