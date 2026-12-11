@@ -1,5 +1,6 @@
 // The "Ucs Oldi berdi" group reader. A message has sections: "Эшободга бердик: (Адхамака)" → OUT (UCS gave us),
 // "Боситхонакадан келди:" → IN (we gave UCS), "Ikromjon: dilshot akadan oldim" → OUT to the seh; then lines "DD-160A = 2*1581 = 3162".
+import { parsePrice } from "./price";
 import { latin, lineDate, normName, RETURN, ucsModel, type Direction, type Parsed, type Row } from "./core";
 
 const PARTIES: Array<[RegExp, string]> = [[/eshobod|abduvo[hx]/, "DOKON"], [/ad[hx]am/, "ADHAM"], [/akram/, "AKRAMJON"], [/bosit/, "BOSITXON"], [/ikrom/, "SEH"]];
@@ -16,6 +17,12 @@ const ITEM_TA = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:ta|та|dona|дона|шт|sht)
 const TOTAL = /jami|itogo|summa|umumiy/;
 
 type Section = { direction: Direction; party: string | null; who: string; partyNote: string | null; isReturn: boolean };
+
+/** "BR 30 G = 2*1195 = 2390" → 1195: the price after "*" on the row's line, else null. */
+export const ucsPrice = (text: string, name: string) => {
+  const match = text.split(/\r?\n/).find(line => line.includes(name))?.match(/=\s*\d+(?:[.,]\d+)?\s*\*\s*(\d+(?:[.,]\d+)?)/);
+  return match ? parsePrice(match[1]) : null;
+};
 
 export function parseUcs(text: string, sentAt: Date): Parsed {
   const items: Row[] = [];

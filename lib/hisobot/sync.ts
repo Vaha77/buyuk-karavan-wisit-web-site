@@ -4,9 +4,10 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { writeAudit } from "@/lib/audit/service";
 import { fetchUsdUzsRateOn } from "@/lib/currency/cbu";
+import { sehKind } from "@/lib/seh-kirim/core";
 import { nextYm, type Side } from "./core";
 import { kassaViews, type Currency } from "./kassa";
-import { LIVE_FROM, SEH_SECTION, isSehHeader, layoutSection, monthStart, monthsToOpen, planSehRow, sortGroup, ymOf, type SehSource } from "./live";
+import { CHIQIM_SECTION, LIVE_FROM, SEH_SECTION, isNamedHeader, isSehHeader, layoutSection, monthStart, monthsToOpen, planSehRow, sortGroup, ymOf, type SehSource } from "./live";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -46,8 +47,8 @@ async function place(tx: Tx, monthId: string, side: Side, header: { name: string
   const ordered = layoutSection(rows, header.is, mine(rows), at)!, base = rows[0].position;
   for (const [index, row] of ordered.entries()) if (row.position !== base + index) await tx.hisobotRow.update({ where: { id: row.id }, data: { position: base + index } });
 }
-/** Seh/UCS rows of the month in group order, right after their section header. */
-const placeSeh = (tx: Tx, monthId: string, source: SehSource, actorId?: string) => place(tx, monthId, "KIRIM", { name: SEH_SECTION[source], is: row => isSehHeader(source, row) },
+/** Seh/UCS rows of the month in group order, right after their section header (KIRIM; "Chiqim qildim" rows: CHIQIM). */
+const placeSeh = (tx: Tx, monthId: string, source: SehSource, side: Side, actorId?: string) => place(tx, monthId, side, side === "KIRIM" ? { name: SEH_SECTION[source], is: row => isSehHeader(source, row) } : { name: CHIQIM_SECTION[source], is: isNamedHeader(CHIQIM_SECTION[source]) },
   rows => sortGroup(rows.filter(row => row.source === source && row.sehItem).map(row => ({ rowId: row.id, id: row.sehItem!.id, docDate: row.sehItem!.docDate, tgMessageId: row.sehItem!.message.tgMessageId }))).map(item => item.rowId), "start", actorId);
 /** A new row at the end of its section (kassa transfer). */
 export const placeAtEnd = (tx: Tx, monthId: string, side: Side, section: string, rowId: string, is: (row: { isSection: boolean; name: string }) => boolean, actorId?: string) =>
@@ -60,12 +61,12 @@ const rowSnapshot = (row: { dateText: string | null; name: string; qty: number |
  *  sets / unsets kirim, changes qty / price or voids (seh-kirim actions, the bot via syncSehMessages). */
 export async function syncSehRow(db: Db, sehItemId: string, actor?: Actor | null, retried = false): Promise<void> {
   const [item, months] = await Promise.all([
-    db.sehItem.findUnique({ where: { id: sehItemId }, select: { id: true, source: true, docDate: true, name: true, qty: true, kirimAt: true, kirimPrice: true, direction: true, historical: true, message: { select: { void: true } }, hisobotRow: { select: { id: true, dateText: true, name: true, qty: true, price: true, total: true, month: { select: { ym: true } } } } } }),
+    db.sehItem.findUnique({ where: { id: sehItemId }, select: { id: true, source: true, docDate: true, name: true, qty: true, kirimAt: true, kirimPrice: true, direction: true, historical: true, person: true, owner: true, message: { select: { void: true } }, hisobotRow: { select: { id: true, dateText: true, note: true, name: true, qty: true, price: true, total: true, month: { select: { ym: true } } } } } }),
     db.hisobotMonth.findMany({ select: { ym: true, closedAt: true } }),
   ]);
   if (!item || !months.length) return; // a deleted item's row is an orphan (removeOrphans); no month yet: the import comes first
-  const input = { id: item.id, source: item.source, docDate: item.docDate, name: item.name, qty: Number(item.qty), kirimAt: item.kirimAt, kirimPrice: num(item.kirimPrice), direction: item.direction, void: item.message.void, historical: item.historical };
-  const own = item.hisobotRow, row = own ? { id: own.id, ym: own.month.ym, dateText: own.dateText ?? "", name: own.name, qty: num(own.qty) ?? 0, price: num(own.price) ?? 0, total: Number(own.total) } : null;
+  const input = { id: item.id, source: item.source, docDate: item.docDate, name: item.name, qty: Number(item.qty), kirimAt: item.kirimAt, kirimPrice: num(item.kirimPrice), direction: item.direction, void: item.message.void, historical: item.historical, kind: sehKind(item) };
+  const own = item.hisobotRow, row = own ? { id: own.id, ym: own.month.ym, dateText: own.dateText ?? "", name: own.name, qty: num(own.qty) ?? 0, price: num(own.price) ?? 0, total: Number(own.total), ...(own.note === null ? {} : { note: own.note }) } : null;
   const plan = planSehRow(input, row, months.map(month => ({ ym: month.ym, closed: !!month.closedAt })));
   if (plan.op === "none") return;
   actor ??= await botActor(db);
@@ -88,9 +89,9 @@ export async function syncSehRow(db: Db, sehItemId: string, actor?: Actor | null
   if (!month) return;
   try {
     const created = await db.$transaction(async tx => {
-      const max = (await tx.hisobotRow.aggregate({ where: { monthId: month.id, side: "KIRIM" }, _max: { position: true } }))._max.position ?? 2;
-      const created = await tx.hisobotRow.create({ data: { monthId: month.id, side: "KIRIM", position: max + 1, ...plan.fields, source: item.source, sehItemId, movedFrom: plan.movedFrom, createdById: actor?.id }, select: { id: true } });
-      await placeSeh(tx, month.id, item.source, actor?.id);
+      const max = (await tx.hisobotRow.aggregate({ where: { monthId: month.id, side: plan.side }, _max: { position: true } }))._max.position ?? 2;
+      const created = await tx.hisobotRow.create({ data: { monthId: month.id, side: plan.side, position: max + 1, ...plan.fields, source: item.source, sehItemId, movedFrom: plan.movedFrom, createdById: actor?.id }, select: { id: true } });
+      await placeSeh(tx, month.id, item.source, plan.side, actor?.id);
       return created;
     }, { timeout: 30_000 });
     await audit(actor, { action: "CREATE", entityType: "HISOBOT_ROW", entityId: created.id, entityName: plan.ym, summary: `Hisobot ${plan.ym}: ${label} "${plan.fields.name}" kirim qilindi${plan.movedFrom ? ` (${plan.movedFrom} dan)` : ""}`, after: plan.fields, metadata: { sehItemId, movedFrom: plan.movedFrom } });
@@ -117,7 +118,7 @@ export async function syncSehMessages(db: Db, messageIds: string[], actor?: Acto
 /** On every Hisobot page load: each live kirim'd item still without a row (kirims made before this feature, a failed sync) gets it. */
 export async function syncSehAll(db: Db, actor: Actor) {
   await removeOrphans(db, actor);
-  const items = await db.sehItem.findMany({ where: { kirimAt: { gte: monthStart(LIVE_FROM) }, kirimPrice: { not: null }, historical: false, direction: "OUT", message: { void: false }, hisobotRow: null }, select: { id: true } });
+  const items = await db.sehItem.findMany({ where: { kirimAt: { gte: monthStart(LIVE_FROM) }, kirimPrice: { not: null }, historical: false, message: { void: false }, hisobotRow: null }, select: { id: true } });
   for (const item of items) await syncSehRow(db, item.id, actor);
   return items.length;
 }

@@ -13,11 +13,11 @@ function toast(text: string) {
   setTimeout(() => box.remove(), 2500);
 }
 
-/** The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (click = undo).
+/** chiqim: an IN row ("↑ Chiqim qildim", no buyer; `initial` = the UCS message's price). The row's Narx / Kimga / Summa / Kirim cells: a $ price (Summa = qty × price, live), an optional buyer (datalist #sk-buyers), "Kirim qildim" / "✓ dd.mm" (click = undo).
  *  No price > 0 → the input goes red and shakes, nothing is sent. The ✓ and the buyer show at once; the counts follow on revalidation. */
-export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title }: { id: string; name: string; qty: number; price: number | null; sum: number | null; buyer: string | null; done: string | null; title?: string }) {
+export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title, chiqim, initial }: { id: string; name: string; qty: number; price: number | null; sum: number | null; buyer: string | null; done: string | null; title?: string; chiqim?: boolean; initial?: number | null }) {
   const form = useRef<HTMLFormElement>(null), box = useRef<HTMLLabelElement>(null), [pending, start] = useTransition(), [on, setOn] = useOptimistic(!!done);
-  const [price, setPrice] = useState(""), [who, setWho] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
+  const [price, setPrice] = useState(initial ? String(initial) : ""), [who, setWho] = useState(""), [bad, setBad] = useState(false), typed = parsePrice(price);
   const live = typed === null ? null : Math.round(qty * typed * 100) / 100;
   const submit = (data: FormData) => {
     const kirim = !done;
@@ -42,7 +42,7 @@ export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title
         : <label ref={box} className={`sk-price${bad ? " bad" : ""}`}><span aria-hidden="true">$</span><input name="price" type="text" inputMode="decimal" placeholder="0.00" aria-label={`${name} — narx (1 dona)`} aria-invalid={bad || undefined} form={formId} value={price} onChange={event => { setPrice(event.target.value); setBad(false); }}/></label>}
     </td>
     <td data-label="Mijoz / izoh">
-      {on ? <span className="sk-buyer">{buyer ?? who.trim()}</span>
+      {chiqim ? <span className="sk-muted">—</span> : on ? <span className="sk-buyer">{buyer ?? who.trim()}</span>
         : <input name="buyer" type="text" className="sk-buyer-in" list="sk-buyers" maxLength={120} placeholder="Kimga sotildi yoki izoh" aria-label={`${name} — mijoz / izoh`} form={formId} value={who} onChange={event => setWho(event.target.value)}/>}
     </td>
     <td data-label="Summa" className="r sk-money">{usd(on ? sum ?? live : live)}</td>
@@ -51,7 +51,7 @@ export function KirimForm({ id, name, qty, price: saved, sum, buyer, done, title
         <input type="hidden" name="id" value={id}/><input type="hidden" name="on" value={done ? "0" : "1"}/>
         {on
           ? <button type="submit" className="sk-done" title={title} disabled={pending}>{done ?? "✓"}</button>
-          : <button type="submit" className="btn-g sk-btn" disabled={pending}>Kirim qildim</button>}
+          : <button type="submit" className={`btn-g sk-btn${chiqim ? " sk-chiqim" : ""}`} disabled={pending}>{chiqim ? "↑ Chiqim qildim" : "Kirim qildim"}</button>}
       </form>
     </td>
   </>;

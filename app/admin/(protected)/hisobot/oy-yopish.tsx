@@ -43,7 +43,7 @@ export async function OyYopish({ ym }: { ym: string }) {
           <thead><tr><th>Guruh sanasi</th><th>Nomi</th><th className="r">Soni</th><th>Chiqargan</th><th>Olgan (guruhda)</th><th>Holat</th></tr></thead>
           <tbody>{oy.pending.map(item => <tr key={item.id}>
             <td className="hb-date">{dateText(item.groupDate).slice(0, 5)}{item.carried && <small className="hb-note">oldingi oydan</small>}</td>
-            <td>{item.name}<small className="hb-note">{item.source}</small></td>
+            <td>{item.name}<small className="hb-note">{item.source}{item.kind === "CHIQIM" ? " · ⏳ Chiqim qilinmagan" : item.kind === "FILTER" ? " · ? Filtr kutyapti" : ""}</small></td>
             <td className="r">{formatCount(item.qty)}</td><td>{item.author ?? "—"}</td><td>{item.receiver ?? "—"}</td>
             <td><IssueCell id={item.id} status={item.status} note={item.note} days={item.days}/></td>
           </tr>)}</tbody>
