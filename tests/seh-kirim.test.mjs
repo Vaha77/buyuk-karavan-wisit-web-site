@@ -494,6 +494,15 @@ test("kirim with a buyer: saved trimmed (≤120), empty → null, undo / a qty e
   assert.match(page, /<th>\{tab\.who\}<\/th><th>Narx \(1 dona\)<\/th><th>Mijoz \/ izoh<\/th>/);
 });
 
+test("✓ dd.mm is a label (clicking it undoes nothing); ↺ undoes only after a confirm — kirim, chiqim and Naqd qaytarish", async () => {
+  const form = await source("app/admin/(protected)/seh-kirim/kirim-form.tsx"), naqd = await source("app/admin/(protected)/hisobot/oy-yopish-client.tsx");
+  assert.match(form, /<span className="sk-done" title=\{title\}>\{done \?\? "✓"\}<\/span>/);
+  assert.doesNotMatch(form, /<button[^>]*className="sk-done"/);
+  assert.match(form, /className="sk-undo"[\s\S]*?onClick=\{event => \{ if \(!confirm\(`\$\{name\} \$\{chiqim \? "chiqim" : "kirim"\}ini bekor qilasizmi\? Hisobotdan ham o‘chadi\.`\)\) event\.preventDefault\(\); \}\}>↺<\/button>/);
+  assert.doesNotMatch(await source("app/admin/(protected)/seh-kirim/page.tsx"), /bosib bekor qilish/);
+  assert.match(naqd, /onClick=\{\(\) => confirm\([^)]*\) && decide\(view, null\)\}>↺ qaytarish/);
+});
+
 
 test("classifyUnit: only the letter after the HP (G/Z), signs and brand ignored; HP-only motors; Bitzer none", () => {
   const cases = [
