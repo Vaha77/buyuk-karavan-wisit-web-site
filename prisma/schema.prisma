@@ -2446,6 +2446,19 @@ model HisobotKassaLink {
   @@index([rowId])
 }
 
+// Sozlamalar → Bo'limlar: the user's own section list per side (selects show only these, by position). Seeded once from the
+// months' headers; archived = hidden from the selects, old rows keep their headers.
+model HisobotSection {
+  id        String      @id @default(cuid())
+  side      HisobotSide
+  name      String      @db.VarChar(120)
+  position  Int         @default(0)
+  archived  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+
+  @@unique([side, name])
+}
+
 // A kassa category's standing decision ("Shaxsiy" → always no, "Oylik" → "Xodimlar oylik"); applied while no link exists.
 model HisobotKassaRule {
   id         String   @id @default(cuid())

@@ -6,6 +6,7 @@ import { BusyLabel, DownloadButton, PendingArea } from "@/components/admin/feedb
 import { usd } from "@/lib/seh-kirim/price";
 import type { Side } from "@/lib/hisobot/core";
 import { bossRow, dateText, hideEmptySections } from "@/lib/hisobot/live";
+import { askSection, NEW_SECTION } from "./oy-yopish-client";
 import { addQuick, addRow, createMonth, deleteRow, moveRow, reopenMonth, setBuyer, updateRow } from "./actions";
 
 type Row = {
@@ -23,7 +24,8 @@ const day = (date: Date) => dateText(new Date(date)).slice(0, 5);
 
 /** "📒 Oylik": month picker, the 4 cards (server), KIRIM | CHIQIM side by side in Excel order. Click a row → inline edit; drag → moveRow.
  *  boss: the Excel's columns only (bossRow), read-only. A closed month: amounts only, no add / delete / move until "Qayta ochish". */
-export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, labels, cards, banner, totals, boss, tarix }: {
+export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, labels, cards, banner, totals, boss, tarix, sections }: {
+  sections: Record<Side, string[]>;
   month: Month | null; picker: Array<{ ym: string; label: string }>; newYm: string; rows: Row[]; astatkaId: string | null; hasLater: boolean;
   labels: { month: string; next: string } | null; cards?: ReactNode; banner?: ReactNode; totals?: { kirim: number; chiqim: number }; boss: boolean; tarix?: boolean;
 }) {
@@ -34,6 +36,11 @@ export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, lab
   const at = picker.findIndex(item => item.ym === month?.ym), go = (ym: string) => router.push(`/admin/hisobot?ym=${ym}${mode}`);
   const newMonth = () => start(async () => { const created = await createMonth(newYm); if (created) go(created.ym); else setToast(`${newYm} allaqachon bor`); });
   const add = (side: Side, isSection: boolean) => month && start(async () => { const row = await addRow(month.id, side, isSection); if (row) { setEditing(row.id); setFresh(row.id); } });
+  // "+ Bo'lim": a header from Sozlamalar → Bo'limlar (or a new one), opened for editing so an empty CHIQIM header stays visible.
+  const addHeader = async (side: Side, value: string) => {
+    const name = value === NEW_SECTION ? await askSection(side) : value;
+    if (name && month) start(async () => { const row = await addRow(month.id, side, true, undefined, name); if (row) setEditing(row.id); });
+  };
   const searchAll = () => text.trim() && month && router.push(`/admin/hisobot?ym=${month.ym}${mode}&q=${encodeURIComponent(text.trim())}`);
   const reopen = () => {
     const reason = month && prompt(`${labels?.month} qayta ochilsin — sababi:`);
@@ -82,7 +89,9 @@ export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, lab
     const kimga = !boss && side === "KIRIM", cols = kimga ? 6 : 5;
     return <section className={`hb-panel hb-side ${side === "KIRIM" ? "kirim" : "chiqim"}`}>
       <header className="hb-side-head"><h2>{side === "KIRIM" ? "📥 KIRIM" : "📤 CHIQIM"}</h2>
-        {open ? <button type="button" className="hb-link" disabled={pending} onClick={() => add(side, true)}>+ Bo‘lim</button>
+        {open ? <select className="hb-link" value="" disabled={pending} aria-label={`${side === "KIRIM" ? "Kirim" : "Chiqim"}: bo‘lim qo‘shish`} onChange={event => void addHeader(side, event.target.value)}>
+          <option value="">+ Bo‘lim</option>{sections[side].map(name => <option key={name} value={name}>{name}</option>)}<option value={NEW_SECTION}>+ Yangi bo‘lim…</option>
+        </select>
           : <small className="hb-dim">{side === "KIRIM" ? "sana = guruh sanasi · tartib = guruh tartibi" : "kunlik yoziladi"}</small>}</header>
       <div className="hb-wrap"><table className={`hb-table hb-rows${boss ? " hb-ro" : ""}`}>
         <thead><tr><th>Sana</th><th>{side === "KIRIM" ? "Kirim" : "Chiqim"}</th>{kimga && <th>Kimga</th>}<th className="r">dona</th><th className="r">narx</th><th className="r">Jami</th></tr></thead>
@@ -131,7 +140,7 @@ export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, lab
     {bar}
     {cards}
     {banner}
-    {open && <QuickAdd ym={month.ym} rows={rows} onDone={setToast}/>}
+    {open && <QuickAdd ym={month.ym} lists={sections} onDone={setToast}/>}
     {closed && editable && <p className="hb-warn">🔒 {labels.month} yopilgan: faqat summalar (dona / narx / jami) tuzatiladi — keyingi oylar astatkasi o‘zgaradi. Qo‘shish / o‘chirish — “Oyni qayta ochish”dan keyin.</p>}
     {!closed && hasLater && editable && <p className="hb-warn">⚠ {labels.month} — oxirgi oy emas. Qator o‘zgarsa keyingi oylarning ASTATKA’si ham o‘zgaradi.</p>}
     <PendingArea pending={pending}><div className="hb-cols">{column("KIRIM")}{column("CHIQIM")}</div></PendingArea>
@@ -145,9 +154,11 @@ export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, lab
 }
 
 /** Quick entry: sana (today) · Kirim/Chiqim · nomi · dona · narx $ · bo'lim (last one per side remembered) · Qo'shish (Enter). */
-function QuickAdd({ ym, rows, onDone }: { ym: string; rows: Row[]; onDone: (message: string) => void }) {
-  const [side, setSide] = useState<Side>("CHIQIM"), [pending, start] = useTransition(), [error, setError] = useState("");
-  const sections = [...new Set(rows.filter(row => row.side === side && row.isSection && row.name.trim()).map(row => row.name.trim()))];
+function QuickAdd({ ym, lists, onDone }: { ym: string; lists: Record<Side, string[]>; onDone: (message: string) => void }) {
+  const [side, setSide] = useState<Side>("CHIQIM"), [pending, start] = useTransition(), [error, setError] = useState(""), [added, setAdded] = useState<string[]>([]);
+  const sections = [...new Set([...lists[side], ...added.filter(item => item.startsWith(`${side}:`)).map(item => item.slice(side.length + 1))])];
+  // "+ Yangi bo'lim…": added to the list, then chosen once the option is rendered.
+  const addNew = (select: HTMLSelectElement) => { select.value = ""; void askSection(side).then(name => { if (name) { setAdded(list => [...list, `${side}:${name}`]); requestAnimationFrame(() => { select.value = name; }); } }); };
   const storeKey = `hb-quick-section-${side}`;
   const [today] = useState(() => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10)); // Tashkent
   const submit = (form: HTMLFormElement) => {
@@ -171,9 +182,10 @@ function QuickAdd({ ym, rows, onDone }: { ym: string; rows: Row[]; onDone: (mess
     <input name="dona" inputMode="decimal" placeholder="dona" aria-label="dona" size={5}/>
     <input name="narx" inputMode="decimal" required placeholder="narx $" aria-label="narx $" size={7}/>
     {/* key: a new side → a new select, its last section restored from localStorage */}
-    <select key={side} name="bolim" defaultValue="" aria-label="Bo‘lim" ref={element => { const saved = element && localStorage.getItem(storeKey); if (element && saved && sections.includes(saved) && !element.dataset.restored) { element.value = saved; element.dataset.restored = "1"; } }}>
+    <select key={side} name="bolim" defaultValue="" aria-label="Bo‘lim" onChange={event => event.target.value === NEW_SECTION && addNew(event.target)} ref={element => { const saved = element && localStorage.getItem(storeKey); if (element && saved && sections.includes(saved) && !element.dataset.restored) { element.value = saved; element.dataset.restored = "1"; } }}>
       <option value="">Bo‘lim: —</option>
       {sections.map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
+      <option value={NEW_SECTION}>+ Yangi bo‘lim…</option>
     </select>
     <button type="submit" className="btn-g" disabled={pending}><BusyLabel busy={pending}>Qo‘shish ↵</BusyLabel></button>
     {error && <span className="hb-error" role="alert">{error}</span>}

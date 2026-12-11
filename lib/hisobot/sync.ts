@@ -6,8 +6,8 @@ import { writeAudit } from "@/lib/audit/service";
 import { fetchUsdUzsRateOn } from "@/lib/currency/cbu";
 import { sehKind } from "@/lib/seh-kirim/core";
 import { nextYm, type Side } from "./core";
-import { defaultText, kassaViews, merge, naqdStep, naqdToWrite, pickTransfer, snapshotOf, toUsd, type Currency } from "./kassa";
-import { CHIQIM_SECTION, LIVE_FROM, dateText, SEH_SECTION, isNamedHeader, isSehHeader, layoutSection, monthStart, monthsToOpen, planSehRow, sortGroup, ymOf, type SehSource } from "./live";
+import { defaultText, FIXED_SECTIONS, kassaViews, merge, naqdStep, naqdToWrite, pickTransfer, sectionSeed, snapshotOf, toUsd, type Currency } from "./kassa";
+import { CHIQIM_SECTION, LIVE_FROM, dateText, SEH_SECTION, isNamedHeader, isSehHeader, layoutSection, monthStart, monthsToOpen, planSehRow, sectionKey, sortGroup, ymOf, type SehSource } from "./live";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -240,4 +240,35 @@ export async function kassaRateChanged(db: Db, user: Actor, ym: string) {
   if (!kassa || kassa.month.closedAt) return;
   const stale = new Set(kassa.views.filter(view => view.status === "changed" || view.status === "deleted").map(view => view.rowId));
   for (const rowId of new Set(kassa.views.filter(view => view.status === "transferred" && !stale.has(view.rowId)).map(view => view.rowId!))) await recomputeKassaRow(db, user, rowId);
+}
+
+
+export type SectionList = { active: Array<{ id: string; name: string; fixed: boolean; count: number }>; archive: string[] };
+/** Sozlamalar → Bo'limlar: each side's list by position (seeded once: kassa.ts sectionSeed over the last 3 months), rows per section
+ *  in those months, and the old header / archived names not in it ("🗄 Arxiv"). */
+export async function hisobotSections(db: Db): Promise<Record<Side, SectionList>> {
+  const ym = ymOf(new Date()), [year, month] = ym.split("-").map(Number), from = new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 7);
+  const [recent, headers] = await Promise.all([
+    db.hisobotRow.findMany({ where: { month: { ym: { gte: from, lte: ym } } }, orderBy: [{ month: { ym: "asc" } }, { position: "asc" }], select: { side: true, isSection: true, name: true, month: { select: { ym: true } } } }),
+    db.hisobotRow.findMany({ where: { isSection: true }, distinct: ["side", "name"], select: { side: true, name: true } }),
+  ]);
+  const sides = (["CHIQIM", "KIRIM"] as const).map(side => ({ side, ...sectionSeed(recent.filter(row => row.side === side).map(row => ({ ym: row.month.ym, isSection: row.isSection, name: row.name })), ym, side) }));
+  const load = () => db.hisobotSection.findMany({ orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+  let stored = await load();
+  const missing = sides.filter(item => !stored.some(row => row.side === item.side));
+  if (missing.length) {
+    await db.hisobotSection.createMany({ data: missing.flatMap(item => item.seed.map((name, position) => ({ side: item.side, name, position }))), skipDuplicates: true });
+    stored = await load();
+  }
+  return Object.fromEntries(sides.map(({ side, used }) => {
+    const list = stored.filter(row => row.side === side), active = list.filter(row => !row.archived), archive = new Map<string, string>();
+    for (const name of [...list.filter(row => row.archived).map(row => row.name), ...headers.filter(row => row.side === side).map(row => row.name.trim())]) {
+      const key = sectionKey(name);
+      if (key && !active.some(row => sectionKey(row.name) === key) && !archive.has(key)) archive.set(key, name);
+    }
+    return [side, {
+      active: active.map(row => ({ id: row.id, name: row.name, fixed: FIXED_SECTIONS[side].some(name => sectionKey(name) === sectionKey(row.name)), count: used.get(sectionKey(row.name)) ?? 0 })),
+      archive: [...archive.values()].sort((a, b) => a.localeCompare(b)),
+    }];
+  })) as Record<Side, SectionList>;
 }
