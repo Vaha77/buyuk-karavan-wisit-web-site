@@ -79,7 +79,7 @@ function fakeDb(settings = {}) {
     siteSettings: { settings, findUnique: async () => ({ ...settings }), update: async ({ data }) => Object.assign(settings, data) },
     sehMessage: {
       findUnique: async ({ where }) => { const row = messages.find(m => m.chatId === where.chatId_tgMessageId.chatId && m.tgMessageId === where.chatId_tgMessageId.tgMessageId); return row ? { ...row, items: items.filter(item => item.messageId === row.id) } : null; },
-      create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
+      create: async ({ data: { items: nested, ...data } }) => { if (messages.some(m => m.chatId === data.chatId && m.tgMessageId === data.tgMessageId)) throw Object.assign(new Error("unique"), { code: "P2002" }); const row = { id: `m${messages.length + 1}`, createdAt: new Date(), ...data }; messages.push(row); addItems(row.id, nested.create); return row; },
       update: async ({ where, data: { items: nested, ...data } }) => { const row = messages.find(m => m.id === where.id); Object.assign(row, data); if (nested) addItems(row.id, nested.create); return row; },
       findMany: async ({ where, orderBy, take }) => {
         const rows = messages.filter(m => (where.void !== false || !m.void) && (!where.parseStatus || m.parseStatus === where.parseStatus) && (!where.id || m.id > where.id.gt));
@@ -235,7 +235,7 @@ test("edit notice: only when the text changed, only to the linked owner, never t
 test("delete check: not found → void + one notice; other errors mark nothing; a good forward's copy is deleted; groups get no message", async () => {
   const { db, messages } = fakeDb({ sehOwnerChatId: OWNER });
   const now = Date.now() / 1000;
-  for (const [id, text] of [[1, "A = 1ta\nTohir aka oldi"], [2, "B = 2ta\nTohir aka oldi"], [3, "C = 3ta\nTohir aka oldi"], [4, "D = 4ta\nTohir aka oldi"]]) await deliver(core.createSehBot({ db, secret: "s3cret" }), update(-4868250461, text, { message_id: id, date: Math.floor(now) - 3600 }));
+  for (const [id, text] of [[1, "A = 1ta\nTohir aka oldi"], [2, "B = 2ta\nTohir aka oldi"], [3, "C = 3ta\nTohir aka oldi"], [4, "D = 4ta\nTohir aka oldi"]]) await deliver(core.createSehBot({ db, secret: "s3cret" }), update(-4868250461, text, { message_id: id, date: Math.floor(now) - 600 }));
   let limited = 0;
   const waits = [], { calls, tg } = telegram({
     2: () => new Error("Seh bot forwardMessage failed: Bad Request: message to forward not found"),
@@ -254,6 +254,26 @@ test("delete check: not found → void + one notice; other errors mark nothing; 
   const deletes = calls.filter(call => call.method === "deleteMessage");
   assert.deepEqual(deletes.map(call => call.chat_id), [OWNER, OWNER]); // the copies of 1 and 4
   assert.ok(calls.every(call => !groups.includes(String(call.chat_id))));
+});
+
+async function deleteCheck(ago) {
+  const { db, messages } = fakeDb({ sehOwnerChatId: OWNER });
+  await deliver(core.createSehBot({ db, secret: "s3cret" }), update(-4868250461, "A = 1ta\nTohir aka oldi", { message_id: 1, date: Math.floor(Date.now() / 1000) - ago }));
+  const { calls, tg } = telegram({ 1: () => new Error("Bad Request: message to forward not found") });
+  return { result: await core.createSehBot({ db, secret: "s3cret", tg }).checkDeleted(), message: messages[0], notices: calls.filter(call => call.method === "sendMessage") };
+}
+
+test("delete check: imported history (created >1h after sent) is not voided and gets no notice even when not found", async () => {
+  const { result, message, notices } = await deleteCheck(86_400);
+  assert.deepEqual(result, { checked: 0, deleted: 0 });
+  assert.deepEqual([!!message.void, !!message.deletedAt, notices.length], [false, false, 0]);
+});
+
+test("delete check: a live message not found is voided with one notice", async () => {
+  const { result, message, notices } = await deleteCheck(60);
+  assert.deepEqual(result, { checked: 1, deleted: 1 });
+  assert.deepEqual([!!message.void, !!message.deletedAt, notices.length], [true, true, 1]);
+  assert.match(notices[0].text, /^🗑 Ikromjon xabarni o‘chirdi/);
 });
 
 test("/start: only with the one-time code; a stranger or no code links nothing and gets no answer", async () => {

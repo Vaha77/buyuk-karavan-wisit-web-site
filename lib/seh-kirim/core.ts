@@ -338,8 +338,9 @@ export function createSehBot(deps: {
   async function checkDeleted(budgetMs = 250_000) {
     const { owner } = await chats(), result = { checked: 0, deleted: 0 }, started = Date.now();
     if (!deps.tg || !owner) return result;
-    const messages = await db.sehMessage.findMany({ where: { void: false, sentAt: { gte: new Date(started - 30 * 86_400_000) } }, orderBy: { sentAt: "asc" }, select: { id: true, source: true, chatId: true, tgMessageId: true, author: true, sentAt: true, text: true } });
-    for (const message of messages) {
+    const messages = await db.sehMessage.findMany({ where: { void: false, sentAt: { gte: new Date(started - 30 * 86_400_000) } }, orderBy: { sentAt: "asc" }, select: { id: true, source: true, chatId: true, tgMessageId: true, author: true, sentAt: true, text: true, createdAt: true } });
+    // Imported history carries the importing account's message ids (basic groups number them per account), so the bot can't forward them: only live (webhook) rows are checked.
+    for (const message of messages.filter(m => m.createdAt.getTime() - m.sentAt.getTime() <= 3_600_000)) {
       if (Date.now() - started > budgetMs) break;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
