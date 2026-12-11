@@ -1,5 +1,6 @@
 // Mono Lime motion (GSAP), client only. Every helper is a no-op for prefers-reduced-motion users.
 import { gsap } from "gsap";
+import { countText } from "./count-text";
 
 export { gsap };
 export const reducedMotion = () => typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -19,8 +20,8 @@ export function countUp(root: ParentNode) {
   root.querySelectorAll<HTMLElement>("[data-count]:not(.rv [data-count]):not(.rv[data-count])").forEach(element => {
     const target = Number(element.dataset.count), { pre = "", suf = "" } = element.dataset;
     if (!Number.isFinite(target)) return;
-    const value = { n: 0 };
-    gsap.to(value, { n: target, duration: 1.2, ease: OUT, onUpdate: () => { element.textContent = pre + Math.round(value.n).toLocaleString("en-US").replace(/,/g, " ") + suf; } });
+    const value = { n: 0 }, text = countText(element);
+    gsap.to(value, { n: target, duration: 1.2, ease: OUT, onUpdate: () => text.write(pre + Math.round(value.n).toLocaleString("en-US").replace(/,/g, " ") + suf), onComplete: text.end });
   });
 }
 
