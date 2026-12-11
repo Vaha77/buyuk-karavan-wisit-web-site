@@ -20,7 +20,7 @@
 .hs-card h3 small{margin-left:auto;color:var(--dim);font-weight:400;font-size:11px}
 .hs-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut)}.hs-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:5px}
 
-.hs-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.hs-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .hs-kpi{display:flex;gap:12px;align-items:flex-start}
 .hs-ic{width:42px;height:42px;border-radius:12px;background:var(--lime);display:grid;place-items:center;flex:none}
 .hs-ic svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}

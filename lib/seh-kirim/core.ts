@@ -238,8 +238,11 @@ export function createSehBot(deps: {
   db: Db; secret: string | undefined; analyze?: (text: string) => Promise<AiRow[]>;
   /** Telegram, used only for the owner's private chat (and forward/delete there); never sends to a group. */
   tg?: (method: string, payload: Record<string, unknown>) => Promise<unknown>; siteUrl?: string; wait?: (ms: number) => Promise<unknown>;
+  /** Messages whose rows changed (a Telegram edit, a deletion): the Hisobot syncs their kirim rows (lib/hisobot/sync.ts). */
+  onChange?: (messageIds: string[]) => Promise<unknown>;
 }) {
   const { db } = deps;
+  const synced = (messageIds: string[]) => deps.onChange?.(messageIds).catch(error => console.error("Hisobot sync failed", { message: error instanceof Error ? error.message : "UnknownError" }));
   const chats = async () => {
     const settings = await db.siteSettings.findUnique({ where: { id: "global" }, select: { sehChatId: true, ucsChatId: true, sehOwnerChatId: true, sehLinkCode: true } });
     const seh = settings?.sehChatId || DEFAULT_CHATS.SEH, ucs = settings?.ucsChatId || DEFAULT_CHATS.UCS, owner = settings?.sehOwnerChatId;
@@ -286,6 +289,7 @@ export function createSehBot(deps: {
       db.sehMessage.update({ where: { id: existing.id }, data: { ...fields, ...(changed ? { prevText: existing.text } : {}), items: { create: items } } }),
     ]);
     dropped.push(...pool.filter(row => row.kirimAt));
+    await synced([existing.id]);
     if (changed) await notify([
       `✏️ ${existing.author ?? "—"} xabarni tahrirladi — ${LABEL[source]}`,
       `📅 ${stamp(existing.sentAt)}`,
@@ -355,6 +359,7 @@ export function createSehBot(deps: {
           if (/message to forward not found/i.test(description)) {
             await db.sehMessage.update({ where: { id: message.id }, data: { void: true, deletedAt: new Date() } });
             result.deleted++;
+            await synced([message.id]);
             await notify([`🗑 ${message.author ?? "—"} xabarni o‘chirdi — ${LABEL[message.source]}`, `📅 ${stamp(message.sentAt)}`, `Matn edi: ${clip(message.text)}`, "Saytda “o‘chirilgan” deb belgilandi"].join("\n"));
           }
         }
