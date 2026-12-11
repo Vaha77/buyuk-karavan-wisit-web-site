@@ -46,3 +46,9 @@ test("Mavsum: period text, first-year months count, the unfinished current month
   assert.deepEqual(partial, { month: 11, day: 10 });
   assert.equal(seasonStats([motor("2026-02", 1, 5, "G")], now, { first: "2026-02-03" }).yearRows[0].period, "3 fevral – 10 dekabr");
 });
+
+test("Mavsum: an Excel-import name «BR15G xavo» counts as a 15G motor (classifyUnit → unitKind AGREGAT)", async () => {
+  const { classifyUnit } = await import("../lib/seh-kirim/core.ts");
+  const row = { ...base, month: "2024-07", qty: 3, name: "BR15G xavo", normName: "br15gxavo", ...classifyUnit("BR15G xavo") };
+  assert.deepEqual(seasonStats([row], now, span).motors.map(item => [item.key, item.total]), [["15G", 3]]);
+});

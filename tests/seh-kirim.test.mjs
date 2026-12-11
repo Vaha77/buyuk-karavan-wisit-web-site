@@ -74,6 +74,7 @@ test("chiqim: Seh «abduvohid akadan oldim» → CHIQIM, «aka oldi» → KIRIM;
   assert.equal(ucsPrice(text, parsed.items[0].name), 1195);
 });
 
+const counts = ({ reparsed, renamed, done }) => ({ reparsed, renamed, done });
 function fakeDb(settings = {}) {
   const messages = [], items = [];
   settings = { sehChatId: null, ucsChatId: "-100", sehOwnerChatId: null, sehLinkCode: null, ...settings };
@@ -321,16 +322,30 @@ test("renormalize: re-reads CHECK messages (kirim kept), recomputes old keys, a 
   Object.assign(items[0], { direction: "OUT", normName: "truba f12" });
   items[1].normName = "dd-160a";
   await core.setKirim(db, items[0].id, "boss", true, 1);
-  assert.deepEqual(await bot.renormalize(), { reparsed: 1, renamed: 1, done: true });
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 1, renamed: 1, done: true });
   assert.deepEqual(items.map(item => [item.normName, item.direction, item.qty, !!item.kirimAt]), [["dd160a", "OUT", 1, false], ["trubaf12", "IN", 1.775, true]]);
   assert.equal(messages[0].parseStatus, "OK");
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 0, renamed: 0, done: true });
   // Pages of one message give the same result; past the time budget it stops (done: false) having changed nothing wrong.
   items[1].normName = "dd-160a";
-  assert.deepEqual(await bot.renormalize(-1), { reparsed: 0, renamed: 0, done: false });
-  assert.deepEqual(await bot.renormalize(240_000, 1), { reparsed: 0, renamed: 1, done: true });
-  assert.deepEqual(await bot.renormalize(240_000, 1), { reparsed: 0, renamed: 0, done: true });
-  assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /renorm=\$\{reparsed\}-\$\{renamed\}\$\{finished \? "" : "-more"\}/);
+  assert.deepEqual(counts(await bot.renormalize(-1)), { reparsed: 0, renamed: 0, done: false });
+  assert.deepEqual(counts(await bot.renormalize(240_000, 1)), { reparsed: 0, renamed: 1, done: true });
+  assert.deepEqual(counts(await bot.renormalize(240_000, 1)), { reparsed: 0, renamed: 0, done: true });
+  assert.match(await source("app/admin/(protected)/seh-kirim/actions.ts"), /renorm=\$\{read\}-\$\{renamed\}\$\{finished \? "" : `-more-\$\{cursor \?\? ""\}`\}/);
+});
+
+test("renormalize: every message is read, an Excel-import CHECK is not re-read by the AI, and a stop carries on from its cursor", async () => {
+  const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
+  for (const id of [1, 2, 3]) await deliver(bot, update(-4868250461, `BR15G xavo = ${id}ta\nTohir aka oldi`, { message_id: id }));
+  Object.assign(messages[0], { parseStatus: "CHECK", author: "Hisobot Excel" });
+  items.forEach(item => Object.assign(item, { unitKind: "QISM", motorHp: null })); // as stored before "xavo" was read
+  const stopped = await bot.renormalize(-1, 1);
+  assert.deepEqual([stopped.read, stopped.done, stopped.cursor], [0, false, undefined]);
+  const first = await bot.renormalize(240_000, 1, "m1"); // carries on after m1: m2, m3 only
+  assert.deepEqual([first.read, first.reparsed, first.renamed, first.done, first.cursor], [2, 0, 2, true, "m3"]);
+  assert.deepEqual(items.map(item => item.unitKind), ["QISM", "AGREGAT", "AGREGAT"]);
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 0, renamed: 1, done: true }); // from the start: m1 too, no AI re-read
+  assert.deepEqual(items.map(item => [item.motorHp, item.motorType, item.unitKind, item.counted]), Array(3).fill([15, "G", "AGREGAT", true]));
 });
 
 test("💰 Summa: the tab + month + q rows (status ignored), void out, narxi yozilgan count", async () => {
@@ -355,9 +370,9 @@ test("date typo: a date far before the message (\"03.06\" in a 03.07 message) �
   await deliver(bot, update(-4868250461, "A1 = 1ta\nB2 = 1ta\nTohir aka oldi", { date: sentAt.getTime() / 1000 }));
   const old = new Date("2025-06-02T19:00:00Z"); // as the old parser stored "03.06"
   Object.assign(items[0], { docDate: old }); Object.assign(items[1], { docDate: old, manualEdited: true });
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 1, done: true });
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 0, renamed: 1, done: true });
   assert.deepEqual(items.map(item => day(item.docDate)), ["2025-07-03", "2025-06-03"]);
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 0, renamed: 0, done: true });
 });
 
 test("month picker: first month with rows → current month, never a future one", () => {
@@ -422,7 +437,11 @@ test("classifyUnit: HP + G/Z from the name, brand ignored; agregat / kompressor 
     ["Bitzer 6GE-40 uzi", null, null, "KOMPRESSOR"], ["Filtr 305s", null, null, "QISM"],
     ["Imperial 8Z E havo FN80", 8, "Z", "AGREGAT"], ["Bitzer 4NES20 o‘zi", null, null, "KOMPRESSOR"], ["4DES7 chiller", null, null, "AGREGAT"],
     ["Империал 20Г хаволи агрегат", 20, "G", "AGREGAT"], ["Imperial 10G", 10, "G", "QISM"],
+    ["BR15G xavo", 15, "G", "AGREGAT"], ["BR 30Z xavo", 30, "Z", "AGREGAT"], ["Br 20G xavoli", 20, "G", "AGREGAT"], ["BR 7G havo", 7, "G", "AGREGAT"],
+    ["BR 30Z suv", 30, "Z", "AGREGAT"], ["br 20 z fn 180", 20, "Z", "AGREGAT"], ["BR25Z  FNV160", 25, "Z", "AGREGAT"], ["BR 20 z fnw 160", 20, "Z", "AGREGAT"],
+    ["BR 30Z", 30, "Z", "AGREGAT"], ["Br-5z", 5, "Z", "AGREGAT"], ["Br+10g", 10, "G", "AGREGAT"], ["Br+20g vadinnoy", 20, "G", "AGREGAT"], ["FN160", null, null, "QISM"]
   ];
+  assert.deepEqual(["BR15G xavo Kompsiz", "BR 20G havo kompressorsiz", "BR15G xavo"].map(core.countedName), [false, false, true]);
   for (const [name, motorHp, motorType, unitKind] of cases) assert.deepEqual(core.classifyUnit(name), { motorHp, motorType, unitKind }, name);
 });
 
@@ -522,7 +541,7 @@ test("UCS parser: sections set direction + party, (name) → partyNote, qty*pric
   assert.equal(day(out.items[0].docDate), "2026-11-08");
   const into = parseUcs("Боситхонакадан келди:\nBR-5Z = 2*522", sentAt);
   assert.deepEqual(pick(into), [["IN", "BOSITXON", null, "BR-5Z", 2, null, null, null]]);
-  assert.deepEqual(core.classifyUnit(into.items[0].name), { motorHp: 5, motorType: "Z", unitKind: "QISM" });
+  assert.deepEqual(core.classifyUnit(into.items[0].name, "UCS"), { motorHp: 5, motorType: "Z", unitKind: "QISM" });
   assert.equal(parseUcs("DJ-85A=1220", sentAt).items[0].qty, 1);
   assert.deepEqual(["DD-60A=5", "DD-60A = 150", "DD-60A=200"].map(line => parseUcs(line, sentAt).items[0].qty), [5, 150, 1]); // prices are hundreds+
   assert.deepEqual(["ДД 160 А", "DD 160 A", "DD-160A", "FNV 2-40", "FN 80"].map(name => Object.values(core.ucsModel(name)).join(" ")), ["DD 160 A", "DD 160 A", "DD 160 A", "FNV 2 ", "FN 80 "]);
@@ -550,7 +569,7 @@ test("history import: historical → already kirim (no price), pending count unc
   const count = items.length;
   assert.deepEqual(await bot.importHistory(entries, true), { added: 0, duplicate: 2, check: 0, invalid: 0 });
   assert.equal(items.length, count);
-  assert.deepEqual(await bot.renormalize(), { reparsed: 0, renamed: 0, done: true });
+  assert.deepEqual(counts(await bot.renormalize()), { reparsed: 0, renamed: 0, done: true });
   const actions = await source("app/admin/(protected)/seh-kirim/actions.ts");
   assert.match(actions, /SET "historical" = true, "kirimAt" = "docDate" WHERE "kirimAt" IS NULL AND "docDate" < \$\{until\} AND "messageId" IN \(SELECT id FROM "SehMessage" WHERE NOT void\)`/);
   assert.match(await source("app/admin/(protected)/seh-kirim/import-form.tsx"), /const BATCH = 100;[\s\S]*!confirm\([\s\S]*name="historical" defaultChecked/);

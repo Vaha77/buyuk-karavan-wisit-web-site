@@ -99,11 +99,11 @@ export async function linkOwnerAction() {
   redirect("/admin/seh-kirim?link=1");
 }
 
-/** "Nomlarni qayta hisoblash": re-reads the "tekshirish" messages and recomputes every row's normName (safe to press again;
- *  "-more" when it stopped at its time budget). */
-export async function renormalizeAction() {
+/** "Nomlarni qayta hisoblash": reads every message (re-reads the "tekshirish" ones) and recomputes every row's name / kind / date
+ *  (safe to press again; "-more-<cursor>" when it stopped at its time budget: the next press carries on from there). */
+export async function renormalizeAction(form: FormData) {
   await requireRole("SUPER_ADMIN");
-  const { reparsed, renamed, done: finished } = await sehBot().renormalize();
+  const { read, renamed, done: finished, cursor } = await sehBot().renormalize(undefined, undefined, text(form, "cursor") || undefined);
   done();
-  redirect(`/admin/seh-kirim?renorm=${reparsed}-${renamed}${finished ? "" : "-more"}`);
+  redirect(`/admin/seh-kirim?renorm=${read}-${renamed}${finished ? "" : `-more-${cursor ?? ""}`}`);
 }
