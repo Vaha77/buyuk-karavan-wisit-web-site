@@ -64,3 +64,10 @@
   .oy-kpis,.oy-kpis.five{gap:8px}
   .oy-foot>.btn-g{width:100%;white-space:normal}
 }
+/* 💵 Naqd chiqim cards (naqd.tsx): yellow = waits, lime = in the hisobot, grey = meniki emas, red = changed after the transfer. */
+.oy-ncards{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.oy-ncard{display:grid;grid-template-columns:64px minmax(0,1fr) auto minmax(180px,240px) auto;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--bd);border-left:3px solid var(--warn);border-radius:var(--r-card);background:var(--s1)}
+.oy-ncard.transferred{border-left-color:var(--lime)}.oy-ncard.changed,.oy-ncard.deleted{border-left-color:var(--red)}.oy-ncard.excluded{border-left-color:var(--bd2);opacity:.55}
+.oy-nnote{display:grid;gap:6px;justify-items:start}.oy-nsum{display:grid;text-align:right}.oy-nsum small{color:var(--mut)}
+.oy-nbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+@media (max-width:760px){.oy-ncard{grid-template-columns:1fr auto}.oy-nnote,.oy-ncard select,.oy-nbtns{grid-column:1/-1}.oy-nbtns{justify-content:flex-start}}

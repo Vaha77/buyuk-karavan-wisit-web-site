@@ -148,6 +148,25 @@ test("Kassa views: rules auto-apply, links win, transferred / changed / deleted;
   assert.deepEqual(picked.skipped.sort(), ["e1", "e2", "e4", "x"]);
 });
 
+test("Naqd chiqim: Hisobotga → written at once; qaytarish / Meniki emas drop the row; a section change moves it; never twice; backfill + rule auto", () => {
+  const at = day(10, 12), entry = (id, categoryId) => ({ id, amount: 3_300_000, currency: "UZS", note: "paddon", categoryId, occurredAt: at, updatedAt: at });
+  const entries = [entry("p", "tovar"), entry("yes", "tovar"), entry("rule", "xarid"), entry("in", "tovar")];
+  const links = [{ kassaEntryId: "yes", include: true, section: null, text: null, usdOverride: null, rowId: null, auto: false, snapshot: null },
+    { kassaEntryId: "in", include: true, section: "Xarajat", text: null, usdOverride: null, rowId: "r1", auto: false, snapshot: kassa.snapshotOf(entries[3]) }];
+  const views = kassa.kassaViews(entries, links, [{ categoryId: "xarid", include: true, section: null }], 12_029), by = Object.fromEntries(views.map(view => [view.entryId, view]));
+  // "✓ Hisobotga" on a waiting entry: the row is written now, under the default section.
+  assert.deepEqual(kassa.naqdStep(by.p, { include: true }), { include: true, section: kassa.NAQD_SECTION, drop: false, write: true });
+  // Written: the same section again does nothing (never twice); another one moves it; ↺ / Meniki emas drop it.
+  assert.deepEqual(kassa.naqdStep(by.in, { include: true, section: "Xarajat" }), { include: true, section: "Xarajat", drop: false, write: false });
+  assert.deepEqual(kassa.naqdStep(by.in, { include: true, section: "Ikromjonga" }), { include: true, section: "Ikromjonga", drop: true, write: true });
+  assert.deepEqual(kassa.naqdStep(by.in, { include: null }), { include: null, section: null, drop: true, write: false });
+  assert.deepEqual(kassa.naqdStep(by.in, { include: false }), { include: false, section: null, drop: true, write: false });
+  // Backfill: "Ha" by hand before the tab + a category rule (auto) → written on load; waiting / written ones are not.
+  assert.deepEqual(kassa.naqdToWrite(views), [{ entryIds: ["yes"], section: kassa.NAQD_SECTION }, { entryIds: ["rule"], section: kassa.NAQD_SECTION }]);
+  assert.equal(by.rule.auto, true);
+  assert.equal(by.p.status, "pending"); // blocks the month close (canClose) until decided
+});
+
 test("Oy yopish: holders, days waiting, pending value", () => {
   const list = [
     { source: "SEH", receiver: "Adham aka", status: "SAVOL", qty: 1 }, { source: "SEH", receiver: null, status: "JAVOB_YOQ", qty: 2 },
