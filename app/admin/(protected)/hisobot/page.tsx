@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { astatkaRow, CATEGORIES, categoryOf, nextYm, type Side } from "@/lib/hisobot/core";
 import { getMonthLive, listMonths, loadHisobot, monthHistory, pendingCounts } from "@/lib/hisobot/queries";
-import { ensureOpenMonth, loadKassaMonth, syncSehAll } from "@/lib/hisobot/sync";
+import { ensureOpenMonth, naqdAuto, syncSehAll } from "@/lib/hisobot/sync";
 import { usd } from "@/lib/seh-kirim/price";
 import { sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
@@ -14,6 +14,7 @@ import { CategorySelect, HisobotImport } from "./settings";
 import { HisobotStats } from "./stats";
 import { OyYopish } from "./oy-yopish";
 import { KassaRules } from "./kassa-rules";
+import { Naqd } from "./naqd";
 import "./hisobot.css";
 
 export const metadata: Metadata = { title: "Abdulvohid hisobot — Admin | BUYUK KARAVAN" };
@@ -30,11 +31,11 @@ export default async function HisobotPage({ searchParams }: { searchParams: Prom
   await ensureOpenMonth(getDb(), user);
   await syncSehAll(getDb(), user);
   const search = await searchParams, list = await listMonths();
-  const view = ["oy", "stats", "settings"].includes(search.view ?? "") ? search.view! : "month", boss = search.mode === "boss";
+  const view = ["naqd", "oy", "stats", "settings"].includes(search.view ?? "") ? search.view! : "month", boss = search.mode === "boss";
   // The shown month: ?ym= when it exists, else the latest (ensureOpenMonth keeps it the current, open one).
   const ym = list.some(item => item.ym === search.ym) ? search.ym! : list.at(-1)?.ym ?? null;
-  const [pending, kassa] = ym ? await Promise.all([pendingCounts(ym), loadKassaMonth(getDb(), ym)]) : [null, null];
-  const issues = (pending?.all ?? 0) + (kassa?.views.filter(item => item.status === "pending").length ?? 0);
+  const [pending, kassa] = ym ? await Promise.all([pendingCounts(ym), naqdAuto(getDb(), user, ym)]) : [null, null];
+  const cash = kassa?.views.filter(item => item.status === "pending").length ?? 0, issues = (pending?.all ?? 0) + cash;
   const href = (patch: Partial<Search>) => {
     const params = new URLSearchParams(Object.entries({ view: view === "month" ? undefined : view, ym: search.ym, mode: search.mode, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
     return `/admin/hisobot${params.size ? `?${params}` : ""}`;
@@ -44,7 +45,7 @@ export default async function HisobotPage({ searchParams }: { searchParams: Prom
   return <div className="hb-page">
     <header className="hb-head">
       <h1>Hisobot — <em>{ym ? label(ym) : "oylik"}</em></h1>
-      <nav className="seg hb-view" aria-label="Bo‘lim">{tab("month", "📒 Oylik")}{tab("oy", "🔒 Oy yopish", issues)}{tab("stats", "📊 Statistika")}{tab("settings", "⚙ Sozlamalar")}</nav>
+      <nav className="seg hb-view" aria-label="Bo‘lim">{tab("month", "📒 Oylik")}{tab("naqd", "💵 Naqd chiqim", cash)}{tab("oy", "🔒 Oy yopish", issues)}{tab("stats", "📊 Statistika")}{tab("settings", "⚙ Sozlamalar")}</nav>
       <nav className="seg hb-view hb-mode" aria-label="Ko‘rinish">
         <Link href={href({ mode: undefined })} className={boss ? "" : "on"} aria-current={boss ? undefined : "page"}>👤 Mening ko‘rinishim</Link>
         <Link href={href({ mode: "boss" })} className={boss ? "on" : ""} aria-current={boss ? "page" : undefined}>🧑‍💼 Boss ko‘rinishi</Link>
@@ -52,6 +53,10 @@ export default async function HisobotPage({ searchParams }: { searchParams: Prom
     </header>
     {view === "stats" ? <HisobotStats params={search}/>
       : view === "settings" ? <><Settings/><KassaRules/></>
+      : view === "naqd" ? ym ? <>
+        <nav className="seg hb-view" aria-label="Oy">{[list[list.findIndex(item => item.ym === ym) - 1], null, list[list.findIndex(item => item.ym === ym) + 1]].map((item, at) => at === 1
+          ? <span key="now" className="on">{label(ym)}</span> : item && <Link key={item.ym} href={href({ ym: item.ym })}>{at ? `${label(item.ym)} ▶` : `◀ ${label(item.ym)}`}</Link>)}</nav>
+        <Naqd ym={ym} user={user}/></> : <p className="hb-panel hb-empty">Hali oy yo‘q.</p>
       : view === "oy" ? ym ? <OyYopish ym={ym}/> : <p className="hb-panel hb-empty">Hali oy yo‘q.</p>
       : <Month search={search} list={list} ym={ym} boss={boss} pending={pending}/>}
     <PageMotion/>

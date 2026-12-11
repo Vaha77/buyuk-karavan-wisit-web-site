@@ -72,3 +72,16 @@ export function pickTransfer<G extends { entryIds: string[] }>(groups: G[], view
   }) })).filter(group => group.entryIds.length);
   return { groups: out, skipped };
 }
+
+// ── 💵 Naqd chiqim (one click: the row is written at once) ──
+/** The CHIQIM section a kassa row goes under when no other is chosen. */
+export const NAQD_SECTION = "💵 Naqd (kassa)";
+/** What a card button does: "✓ Hisobotga" (include, section) writes the row now; "✗ Meniki emas" / "↺ qaytarish" (null) drop a
+ *  written row; another section on a written row = drop + write under it. The same section again changes nothing (never twice). */
+export function naqdStep(view: Pick<KassaView, "section" | "rowId">, choice: { include: boolean | null; section?: string | null }) {
+  const section = choice.include ? choice.section?.trim() || view.section || NAQD_SECTION : null;
+  const same = !!view.rowId && choice.include === true && section === (view.section || NAQD_SECTION);
+  return { include: choice.include, section, drop: !!view.rowId && !same, write: choice.include === true && !same };
+}
+/** On every Naqd / Oylik load: decided "yes" (by hand before this tab, or by a category rule) but not written yet → written now. */
+export const naqdToWrite = (views: KassaView[]) => views.filter(view => view.status === "included").map(view => ({ entryIds: [view.entryId], section: view.section || NAQD_SECTION }));

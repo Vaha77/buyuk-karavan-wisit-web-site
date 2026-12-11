@@ -1,6 +1,7 @@
 // "Oy yopish" tab ("Claude outputs/oy_yopish.png" + "kassa_filtr.png"), Mono Lime tokens: Seh/UCS group ↔ kirim, the open items'
-// questions, buyers, "Kimda ochiq qoldi", the kassa chiqim filter and "🔒 Oyni yopish". Data: lib/hisobot/queries.ts + sync.ts.
+// questions, buyers, "Kimda ochiq qoldi", the Naqd chiqim line (naqd.tsx) and "🔒 Oyni yopish". Data: lib/hisobot/queries.ts + sync.ts.
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { formatCount } from "@/components/ui/aurora";
 import { DownloadButton } from "@/components/admin/feedback";
@@ -9,8 +10,7 @@ import { canClose, dateText } from "@/lib/hisobot/live";
 import { getOyYopish } from "@/lib/hisobot/queries";
 import { monthName } from "@/lib/hisobot/stats";
 import { loadKassaMonth } from "@/lib/hisobot/sync";
-import { sectionNames } from "./kassa-rules";
-import { BuyerInput, CloseMonth, IssueCell, KassaFilter } from "./oy-yopish-client";
+import { BuyerInput, CloseMonth, IssueCell } from "./oy-yopish-client";
 import "./oy-yopish.css";
 
 function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hint: ReactNode; tone?: "lime" | "warn" | "red" }) {
@@ -19,7 +19,7 @@ function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hi
 
 export async function OyYopish({ ym }: { ym: string }) {
   const db = getDb();
-  const [oy, kassa, previousOpen, sections, month] = await Promise.all([getOyYopish(ym), loadKassaMonth(db, ym), db.hisobotMonth.count({ where: { ym: { lt: ym }, closedAt: null } }), sectionNames(), db.hisobotMonth.findUnique({ where: { ym }, select: { closedById: true } })]);
+  const [oy, kassa, previousOpen, month] = await Promise.all([getOyYopish(ym), loadKassaMonth(db, ym), db.hisobotMonth.count({ where: { ym: { lt: ym }, closedAt: null } }), db.hisobotMonth.findUnique({ where: { ym }, select: { closedById: true } })]);
   if (!kassa) return <p className="hb-empty">Oy topilmadi.</p>;
   const closedAt = kassa.month.closedAt, closedBy = closedAt && month?.closedById ? (await db.adminUser.findUnique({ where: { id: month.closedById }, select: { name: true } }))?.name : null;
   const check = canClose({ closed: !!closedAt, previousOpen: previousOpen > 0, kassa: kassa.views });
@@ -76,7 +76,7 @@ export async function OyYopish({ ym }: { ym: string }) {
       </table></div>
     </article>}
 
-    <KassaFilter ym={ym} name={name} rate={kassa.rate} closed={!!closedAt} sections={sections}
-      views={kassa.views.map(view => ({ entryId: view.entryId, occurredAt: view.occurredAt, note: view.note, category: view.category, amount: view.amount, currency: view.currency, include: view.include, section: view.section, text: view.text, usd: view.usd, auto: view.auto, rowId: view.rowId, status: view.status }))}/>
+    <p className="hb-pending">💵 <span>Naqd chiqim: <b>{kassa.views.filter(view => view.status === "pending").length} ta qaror kutyapti</b>{kassa.views.filter(view => view.status === "pending").length ? " — oy yopilmaydi" : " ✓"}</span>
+      <Link href={`/admin/hisobot?view=naqd&ym=${ym}`} className="hb-pending-go">ochish →</Link></p>
   </section>;
 }

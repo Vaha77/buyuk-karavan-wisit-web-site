@@ -5,9 +5,8 @@ import { writeAudit } from "@/lib/audit/service";
 import { getDb } from "@/lib/db";
 import { CATEGORIES, compareJami, nextYm, parseImportMonth, type Side } from "@/lib/hisobot/core";
 import { loadHisobot } from "@/lib/hisobot/queries";
-import { ISSUE_STATUSES, canClose, dateText, isNamedHeader, ymOf, type IssueStatus } from "@/lib/hisobot/live";
-import { defaultText, merge, pickTransfer, snapshotOf, toUsd } from "@/lib/hisobot/kassa";
-import { ensureOpenMonth, loadKassaMonth, placeAtEnd } from "@/lib/hisobot/sync";
+import { ISSUE_STATUSES, canClose, isNamedHeader, ymOf, type IssueStatus } from "@/lib/hisobot/live";
+import { ensureOpenMonth, kassaRateChanged, loadKassaMonth, naqdDecide, placeAtEnd, recomputeKassaRow } from "@/lib/hisobot/sync";
 
 const done = () => revalidatePath("/admin/hisobot");
 const YM = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -192,6 +191,7 @@ export async function setMonthRate(ym: string, rate: number | string) {
   if (!month || !(value > 0 && value < 1e7)) return { ok: false as const };
   await getDb().hisobotMonth.update({ where: { id: month.id }, data: { rateUzs: value } });
   await monthAudit(user, month.id, ym, `Hisobot ${ym}: oy kursi ${value}`, { before: { rateUzs: month.rateUzs?.toString() ?? null }, after: { rateUzs: value } });
+  await kassaRateChanged(getDb(), user, ym);
   done();
   return { ok: true as const };
 }
@@ -225,23 +225,6 @@ export async function setBuyer(sehItemId: string, buyer: string) {
 
 const section = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").slice(0, 120) || null;
 
-/** Kassa filter: one entry's decision (Ha / Yo'q / null = undecided), section, text and $ override. A transferred entry is
- *  changed only after its hisobot row is deleted. */
-export async function setKassaDecision(ym: string, entryId: string, input: { include: boolean | null; section?: string | null; text?: string | null; usdOverride?: number | string | null }) {
-  const user = await requireRole("SUPER_ADMIN");
-  const usdOverride = amount(input.usdOverride), db = getDb();
-  if (Number.isNaN(usdOverride) || (input.include !== null && typeof input.include !== "boolean")) return { ok: false as const, error: "Qiymat noto'g'ri" };
-  const kassa = await loadKassaMonth(db, ym), view = kassa?.views.find(item => item.entryId === entryId);
-  if (!kassa || !view) return { ok: false as const, error: "Yozuv topilmadi" };
-  if (view.rowId) return { ok: false as const, error: "Hisobotga o'tgan — avval hisobotdagi qatorni o'chiring" };
-  const data = { include: input.include, section: section(input.section), text: String(input.text ?? "").trim().slice(0, 300) || null, usdOverride, auto: false, reviewedById: user.id };
-  const before = kassa.links.find(link => link.kassaEntryId === entryId);
-  await db.hisobotKassaLink.upsert({ where: { kassaEntryId: entryId }, create: { kassaEntryId: entryId, monthId: kassa.month.id, ...data }, update: { monthId: kassa.month.id, ...data } });
-  await writeAudit(user, { action: "UPDATE", entityType: "HISOBOT_KASSA", entityId: entryId, entityName: ym, summary: `Kassa filtri: "${view.note}" → ${data.include === null ? "ko'rilmagan" : data.include ? "hisobotga" : "yozilmaydi"}`, before: before ? { include: before.include, section: before.section, text: before.text, usdOverride: before.usdOverride?.toString() ?? null } : null, after: data });
-  done();
-  return { ok: true as const };
-}
-
 /** A category's standing rule (include + section; null removes it): applies to every entry without its own decision (auto). */
 export async function setKassaRule(categoryId: string, include: boolean | null, sectionName?: string | null) {
   const user = await requireRole("SUPER_ADMIN");
@@ -254,68 +237,18 @@ export async function setKassaRule(categoryId: string, include: boolean | null, 
   return { ok: true as const };
 }
 
-/** "✓ N ta qatorni hisobotga o'tkazish": each group (one entry, or several merged — `text` is then the label, "Do'kon mayda
- *  xarajat" → "… 7 ta 1,245,000") → one CHIQIM row (qty 1, narx = jami = $) at the end of its section (created when missing).
- *  An entry lands once only: pickTransfer + the rowId-is-null check in the transaction. */
-export async function transferKassa(ym: string, groups: Array<{ entryIds: string[]; section: string; text?: string | null }>) {
+/** Naqd chiqim card: "✓ Hisobotga" (written at once) / "✗ Meniki emas" / "↺ qaytarish" (null) / another section — lib/hisobot/sync.ts naqdDecide. */
+export async function decideNaqd(ym: string, entryId: string, choice: { include: boolean | null; section?: string | null }) {
   const user = await requireRole("SUPER_ADMIN");
-  const db = getDb(), kassa = Array.isArray(groups) ? await loadKassaMonth(db, ym) : null;
-  if (!kassa) return { ok: false as const, error: "Oy topilmadi", created: 0, skipped: [] as string[] };
-  if (kassa.month.closedAt) return { ok: false as const, error: "Oy yopiq — avval qayta oching", created: 0, skipped: [] };
-  const picked = pickTransfer(groups.filter(group => Array.isArray(group?.entryIds) && section(group.section)), kassa.views);
-  const views = new Map(kassa.views.map(view => [view.entryId, view])), entries = new Map(kassa.entries.map(entry => [entry.id, entry]));
-  let created = 0;
-  for (const group of picked.groups) {
-    const list = group.entryIds.map(id => views.get(id)!), name = section(group.section)!;
-    const merged = list.length > 1 ? merge(String(group.text ?? "").trim() || name, list.map(view => ({ amount: view.amount, currency: view.currency, usdOverride: kassa.links.find(link => link.kassaEntryId === view.entryId)?.usdOverride?.toNumber() ?? null })), kassa.rate) : null;
-    const usd = merged ? merged.usd : list[0].usd, text = (merged ? merged.text : String(group.text ?? "").trim() || list[0].text).slice(0, 300);
-    if (usd === null) { picked.skipped.push(...group.entryIds); continue; } // no rate yet
-    const days = list.map(view => view.occurredAt!).sort((a, b) => a.getTime() - b.getTime()), first = dateText(days[0]), last = dateText(days.at(-1)!);
-    try {
-      const row = await db.$transaction(async tx => {
-        const max = (await tx.hisobotRow.aggregate({ where: { monthId: kassa.month.id, side: "CHIQIM" }, _max: { position: true } }))._max.position ?? 2;
-        const row = await tx.hisobotRow.create({ data: { monthId: kassa.month.id, side: "CHIQIM", position: max + 1, dateText: first === last ? first : `${first.slice(0, 2)}–${last}`, name: text, qty: 1, price: usd, total: usd, source: "KASSA", createdById: user.id }, select: { id: true } });
-        for (const view of list) {
-          await tx.hisobotKassaLink.upsert({ where: { kassaEntryId: view.entryId }, create: { kassaEntryId: view.entryId, monthId: kassa.month.id, include: true, section: name, auto: view.auto, reviewedById: user.id }, update: { include: true, section: name, reviewedById: user.id } });
-          const { count } = await tx.hisobotKassaLink.updateMany({ where: { kassaEntryId: view.entryId, rowId: null }, data: { rowId: row.id, snapshot: snapshotOf(entries.get(view.entryId)!) } });
-          if (!count) throw new Error("DUPLICATE");
-        }
-        await placeAtEnd(tx, kassa.month.id, "CHIQIM", name, row.id, isNamedHeader(name), user.id);
-        return row;
-      }, { timeout: 30_000 });
-      created++;
-      await writeAudit(user, { action: "CREATE", entityType: "HISOBOT_ROW", entityId: row.id, entityName: ym, summary: `Hisobot ${ym}: kassadan "${text}" → ${name}`, after: { name: text, total: usd }, metadata: { kassaEntryIds: group.entryIds } });
-    } catch (error) {
-      if ((error as Error)?.message !== "DUPLICATE") throw error;
-      picked.skipped.push(...group.entryIds);
-    }
-  }
+  const result = await naqdDecide(getDb(), user, ym, entryId, choice);
   done();
-  return { ok: true as const, created, skipped: picked.skipped };
+  return result;
 }
 
-/** "Qayta tasdiqlash" of a kassa row whose entries changed / were deleted after the transfer: gone entries leave it, the $ and
- *  (default / merged) text follow the entries now; no entry left → the row is deleted. */
+/** "Qayta tasdiqlash" of a kassa row whose entries changed / were deleted after the transfer. */
 export async function reconfirmKassa(rowId: string) {
   const user = await requireRole("SUPER_ADMIN");
-  const db = getDb();
-  const row = await db.hisobotRow.findUnique({ where: { id: rowId }, select: { name: true, total: true, monthId: true, month: { select: { ym: true, rateUzs: true } }, kassaLinks: true } });
-  if (!row?.kassaLinks.length) return { ok: false as const };
-  const found = await db.kassaEntry.findMany({ where: { id: { in: row.kassaLinks.map(link => link.kassaEntryId) }, deletedAt: null }, select: { id: true, amount: true, currency: true, note: true, updatedAt: true } });
-  const alive = found.map(entry => ({ ...entry, amount: Number(entry.amount), currency: entry.currency as "USD" | "UZS" })), ids = new Set(alive.map(entry => entry.id));
-  const rate = row.month.rateUzs === null ? null : Number(row.month.rateUzs), links = row.kassaLinks.filter(link => ids.has(link.kassaEntryId));
-  const label = row.name.match(/^(.*) \d+ ta(?: [\d,]+)?$/)?.[1];
-  const result = links.length > 1 || label ? merge(label ?? row.name, links.map(link => ({ ...alive.find(entry => entry.id === link.kassaEntryId)!, usdOverride: link.usdOverride?.toNumber() ?? null })), rate)
-    : links.length ? { usd: links[0].usdOverride?.toNumber() ?? toUsd(alive[0].amount, alive[0].currency, rate), text: links[0].text ?? defaultText(alive[0]) } : null;
-  const usd = result?.usd;
-  if (usd === null) return { ok: false as const, error: "Oy kursi yo'q" };
-  await db.$transaction(async tx => {
-    await tx.hisobotKassaLink.updateMany({ where: { rowId, kassaEntryId: { notIn: [...ids] } }, data: { rowId: null, include: null } });
-    for (const entry of alive) await tx.hisobotKassaLink.updateMany({ where: { rowId, kassaEntryId: entry.id }, data: { snapshot: snapshotOf(entry) } });
-    if (result) await tx.hisobotRow.update({ where: { id: rowId }, data: { name: result.text, price: usd, total: usd } });
-    else await tx.hisobotRow.delete({ where: { id: rowId } });
-  });
-  await writeAudit(user, { action: result ? "UPDATE" : "DELETE", entityType: "HISOBOT_ROW", entityId: rowId, entityName: row.month.ym, summary: `Hisobot ${row.month.ym}: kassa qatori qayta tasdiqlandi`, before: { name: row.name, total: row.total.toString() }, after: result ? { name: result.text, total: result.usd } : null });
+  const result = await recomputeKassaRow(getDb(), user, rowId);
   done();
-  return { ok: true as const };
+  return result;
 }

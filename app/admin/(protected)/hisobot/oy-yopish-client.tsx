@@ -1,12 +1,12 @@
 "use client";
-// "Oy yopish" interactivity (oy-yopish.tsx): issue status, buyer, close / reopen, kassa filter (Ha / Yo'q, section, text, $,
-// merge, transfer, re-confirm) and the Sozlamalar kassa rules. Every change is a server action; revalidatePath refreshes the page.
+// "Oy yopish" interactivity (oy-yopish.tsx): issue status, buyer, close / reopen; the "💵 Naqd chiqim" cards (naqd.tsx) and the
+// Sozlamalar kassa rules. Every change is a server action; revalidatePath refreshes the page.
 import { useState, useTransition } from "react";
 import { BusyLabel } from "@/components/admin/feedback";
 import { formatCount } from "@/components/ui/aurora";
-import { defaultText, toUsd, type Currency } from "@/lib/hisobot/kassa";
+import { NAQD_SECTION, type Currency } from "@/lib/hisobot/kassa";
 import { dateText, type IssueStatus, type KassaCheck } from "@/lib/hisobot/live";
-import { closeMonth, reconfirmKassa, reopenMonth, setBuyer, setIssue, setKassaDecision, setKassaRule, setMonthRate, transferKassa } from "./actions";
+import { closeMonth, decideNaqd, reconfirmKassa, reopenMonth, setBuyer, setIssue, setKassaRule, setMonthRate } from "./actions";
 
 const ISSUE: Record<IssueStatus, string> = { SAVOL: "Savol berildi", JAVOB_YOQ: "Javob yo‘q", QAYTARILDI: "Qaytarildi sehga", TOPILMADI: "Topilmadi", KIRIM: "Kirim qildim" };
 const TONE: Record<IssueStatus, string> = { SAVOL: "warn", JAVOB_YOQ: "red", QAYTARILDI: "lime", TOPILMADI: "red", KIRIM: "lime" };
@@ -51,116 +51,57 @@ export function CloseMonth({ ym, closed, ok }: { ym: string; closed: boolean; ok
   </>;
 }
 
-type View = { entryId: string; occurredAt: Date | null; note: string; category: string | null; amount: number; currency: Currency; include: boolean | null; section: string | null; text: string; usd: number | null; auto: boolean; rowId: string | null; status: KassaCheck["status"] };
-type Filter = "all" | "pending" | "yes" | "no";
+type View = { entryId: string; occurredAt: Date | null; note: string; category: string | null; categoryId: string | null; amount: number; currency: Currency; include: boolean | null; section: string | null; usd: number | null; auto: boolean; rowId: string | null; status: KassaCheck["status"] };
+type Filter = "pending" | "done" | "all";
 const FILTERS: Array<[Filter, string, (view: View) => boolean]> = [
-  ["all", "Hammasi", () => true], ["pending", "⏳ Ko‘rilmagan", view => view.status === "pending"],
-  ["yes", "✓ Yoziladi", view => view.include === true], ["no", "✗ Yozilmaydi", view => view.status === "excluded"],
+  ["pending", "⏳ Kutyapti", view => view.status === "pending"], ["done", "✓ Hisobotda", view => !!view.rowId], ["all", "Hammasi", () => true],
 ];
-const sum = (values: Array<number | null>) => Math.round(values.reduce<number>((total, value) => total + (value ?? 0), 0) * 100) / 100;
 const money = (value: number) => formatCount(value);
 
-/** "Kassa chiqimlari filtri": each chiqim → Ha / Yo'q, section, text, $; merged groups live here until the transfer. */
-export function KassaFilter({ ym, name, rate, closed, sections, views }: { ym: string; name: string; rate: number | null; closed: boolean; sections: string[]; views: View[] }) {
-  const [pending, start] = useTransition(), [filter, setFilter] = useState<Filter>("all"), [message, setMessage] = useState("");
-  const [selected, setSelected] = useState<string[]>([]), [groups, setGroups] = useState<Array<{ ids: string[]; label: string }>>([]);
-  const run = (task: () => Promise<string | void>) => start(async () => { setMessage((await task()) ?? ""); });
-  const byId = new Map(views.map(view => [view.entryId, view]));
-
-  /** Sends the whole decision: text / $ only when they differ from the default (so they follow the entry otherwise). */
-  const save = (view: View, patch: Partial<Pick<View, "include" | "section" | "text" | "usd">>) => run(async () => {
-    const next = { include: view.include, section: view.section, text: view.text, usd: view.usd, ...patch };
-    const text = next.text.trim() && next.text.trim() !== defaultText(view) ? next.text : null;
-    const usdOverride = next.usd !== null && next.usd !== toUsd(view.amount, view.currency, rate) ? next.usd : null;
-    const result = await setKassaDecision(ym, view.entryId, { include: next.include, section: next.section, text, usdOverride });
-    return result.ok ? "" : result.error;
-  });
-
-  const included = views.filter(view => view.status === "included"), merged = new Set(groups.flatMap(group => group.ids));
-  const transfer = [
-    ...groups.map(group => ({ entryIds: group.ids.filter(id => byId.get(id)?.status === "included"), text: group.label, section: group.ids.map(id => byId.get(id)?.section).find(Boolean) ?? "" })),
-    ...included.filter(view => !merged.has(view.entryId)).map(view => ({ entryIds: [view.entryId], text: view.text, section: view.section ?? "" })),
-  ].filter(group => group.entryIds.length && group.section);
-  const transferUsd = sum(transfer.flatMap(group => group.entryIds.map(id => byId.get(id)!.usd)));
-  const noSection = included.filter(view => !view.section).length;
-
-  const mergeSelected = () => {
-    const label = window.prompt("Birlashtirilgan qator nomi (masalan: Do‘kon mayda xarajat)", byId.get(selected[0])?.category ?? "");
-    if (!label?.trim()) return;
-    setGroups([...groups.map(group => ({ ...group, ids: group.ids.filter(id => !selected.includes(id)) })).filter(group => group.ids.length > 1), { ids: selected, label: label.trim() }]);
-    setSelected([]);
-  };
-  const groupOf = (id: string) => groups.find(group => group.ids.includes(id));
-  const uzs = views.filter(view => view.currency === "UZS"), usdOnly = views.filter(view => view.currency === "USD");
-  const yes = views.filter(view => view.include === true), shown = views.filter(FILTERS.find(([key]) => key === filter)![2]);
-
-  return <article className="oy-card oy-kassa" aria-busy={pending}>
-    <h3>Oy yopish → <em>Kassa chiqimlari filtri</em> · {name}</h3>
-    <p className="hb-sub">Har bir kassa chiqimi: hisobotga yoziladimi yoki yo‘q. So‘mdagisi oy kursi bilan $ ga, so‘m summasi nomida qoladi — Excel’dagidek.</p>
+/** "💵 Naqd chiqim": one card per kassa chiqim — "✓ Hisobotga" writes the CHIQIM row at once (no second step), "✗ Meniki emas",
+ *  "↺ qaytarish"; a section change moves a written row; "⚙ Qoida" makes the category's choice standing (HisobotKassaRule). */
+export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: string; rate: number | null; closed: boolean; sections: string[]; views: View[]; rules: string[] }) {
+  const [pending, start] = useTransition(), [filter, setFilter] = useState<Filter>("pending"), [message, setMessage] = useState("");
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const run = (task: () => Promise<{ ok: boolean; error?: string }>) => start(async () => { const result = await task(); setMessage(result.ok ? "" : result.error ?? "Saqlanmadi"); });
+  const decide = (view: View, include: boolean | null, section?: string) => run(() => decideNaqd(ym, view.entryId, { include, section: section ?? picked[view.entryId] ?? view.section }));
+  const shown = views.filter(FILTERS.find(([key]) => key === filter)![2]);
+  return <section className="oy-naqd" aria-busy={pending}>
     <div className="oy-bar">
-      <form className="oy-rate" onSubmit={event => { event.preventDefault(); const value = new FormData(event.currentTarget).get("rate"); run(async () => (await setMonthRate(ym, String(value))).ok ? "" : "Kurs noto‘g‘ri"); }}>
-        <label>Oy kursi: 1 $ = <input name="rate" key={rate ?? ""} defaultValue={rate ?? ""} inputMode="decimal" required disabled={closed} aria-label="Oy kursi (so‘m)"/> so‘m</label>
+      <form className="oy-rate" onSubmit={event => { event.preventDefault(); const value = new FormData(event.currentTarget).get("rate"); run(() => setMonthRate(ym, String(value))); }}>
+        <label>Kurs: 1 $ = <input name="rate" key={rate ?? ""} defaultValue={rate ?? ""} inputMode="decimal" required disabled={closed} aria-label="Oy kursi (so‘m)"/> so‘m</label>
         {!closed && <button type="submit" className="btn-ghost" disabled={pending}>✎ Saqlash</button>}
       </form>
       <div className="oy-chips" role="group" aria-label="Filtr">{FILTERS.map(([key, label, test]) =>
         <button key={key} type="button" className={`btn-ghost${filter === key ? " on" : ""}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} {views.filter(test).length}</button>)}</div>
+      {message && <span className="hb-error" role="alert">{message}</span>}
     </div>
-
-    <div className="oy-kpis five">
-      <div className="oy-kpi"><small>Kassada chiqim</small><b>{views.length} ta</b><span>so‘m {money(sum(uzs.map(view => view.amount)))} · $ {money(sum(usdOnly.map(view => view.amount)))}</span></div>
-      <div className="oy-kpi lime"><small>✓ Hisobotga yoziladi</small><b>{money(sum(yes.map(view => view.usd)))} $</b><span>{yes.length} ta yozuv</span></div>
-      <div className="oy-kpi red"><small>✗ Yozilmaydi</small><b>{views.filter(view => view.status === "excluded").length} ta</b><span>shaxsiy / boshqa hisob</span></div>
-      <div className="oy-kpi warn"><small>⏳ Hali ko‘rilmagan</small><b>{views.filter(view => view.status === "pending").length} ta</b><span>oy yopilmaydi</span></div>
-      <div className="oy-kpi"><small>Qoida bo‘yicha avtomatik</small><b>{views.filter(view => view.auto).length} ta</b><span>Sozlamalar → kassa qoidalari</span></div>
-    </div>
-
-    {shown.length ? <div className="hb-wrap"><table className="hb-table oy-table oy-ktable">
-      <thead><tr><th aria-label="Tanlash"/><th>Sana</th><th>Hisobotga</th><th>Kassadagi yozuv</th><th>Kategoriya</th><th className="r">So‘m</th><th className="r">$</th><th>Hisobotda shunday yoziladi</th><th>Bo‘lim</th></tr></thead>
-      <tbody>{shown.map(view => {
-        const locked = closed || !!view.rowId, group = groupOf(view.entryId);
-        return <tr key={view.entryId} className={view.status === "excluded" ? "oy-off" : undefined}>
-          <td>{view.status === "included" && !closed && <input type="checkbox" checked={selected.includes(view.entryId)} aria-label="Birlashtirish uchun tanlash"
-            onChange={event => setSelected(event.target.checked ? [...selected, view.entryId] : selected.filter(id => id !== view.entryId))}/>}</td>
-          <td className="hb-date">{view.occurredAt ? dateText(view.occurredAt).slice(0, 5) : "—"}</td>
-          <td><span className="oy-yn">
-            <button type="button" className={view.include === true ? "on yes" : undefined} disabled={locked || pending} aria-pressed={view.include === true} onClick={() => save(view, { include: view.include === true ? null : true })}>✓ Ha</button>
-            <button type="button" className={view.include === false ? "on no" : undefined} disabled={locked || pending} aria-pressed={view.include === false} onClick={() => save(view, { include: view.include === false ? null : false })}>✗ Yo‘q</button>
-          </span></td>
-          <td>{view.note || "—"}{group && <small className="hb-note">⧉ {group.label} · {group.ids.length} ta birlashtirildi <button type="button" className="hb-link" onClick={() => setGroups(groups.filter(item => item !== group))}>ajratish</button></small>}</td>
-          <td>{view.category && <span className="oy-tag">{view.category}</span>}</td>
-          <td className="r hb-money">{view.currency === "UZS" ? money(view.amount) : "—"}</td>
-          <td className="r hb-money">{view.include && !locked
-            ? <input key={view.usd ?? ""} className="oy-input oy-usd" defaultValue={view.usd ?? ""} inputMode="decimal" aria-label="$ (qo‘lda)" title="Bo‘sh — kurs bo‘yicha"
-              onBlur={event => { const raw = event.target.value.replace(/\s/g, "").replace(",", "."), value = raw ? Number(raw) : null; if (value !== view.usd && (value === null || value >= 0)) save(view, { usd: value }); }}/>
-            : view.usd === null ? "—" : money(view.usd)}</td>
-          <td>{view.status === "pending" ? <span className="oy-wait">⏳ tanlang</span>
-            : view.status === "excluded" ? <span className="hb-dim">— hisobotga yozilmaydi{view.auto ? " (qoida)" : ""}</span>
-            : view.status === "included" && !closed ? <input key={view.text} className="oy-input oy-text" defaultValue={view.text} maxLength={300} aria-label="Hisobotdagi matn"
-              onBlur={event => { if (event.target.value.trim() !== view.text) save(view, { text: event.target.value }); }}/>
-            : <span>{view.text}{view.status === "transferred" && <small className="hb-note oy-ok">✓ hisobotda</small>}
-              {(view.status === "changed" || view.status === "deleted") && <small className="hb-note"><span className="oy-pill red">{view.status === "deleted" ? "o‘chirildi" : "o‘zgardi"}</span>
-                {view.rowId && !closed && <button type="button" className="hb-link" disabled={pending} onClick={() => run(async () => (await reconfirmKassa(view.rowId!)).ok ? "" : "Qayta tasdiqlab bo‘lmadi (oy kursi?)")}>Qayta tasdiqlash</button>}</small>}</span>}</td>
-          <td>{view.include ? <span className="oy-sec">
-            {view.status === "included" && !closed
-              ? <input key={view.section ?? ""} className="oy-input" list="oy-ksections" defaultValue={view.section ?? ""} placeholder="Bo‘lim…" maxLength={120} aria-label="Bo‘lim"
-                onBlur={event => { if (event.target.value.trim() !== (view.section ?? "")) save(view, { section: event.target.value.trim() || null }); }}/>
-              : <span className="oy-tag red">{view.section ?? "—"}</span>}
-            {view.auto && <small className="oy-auto">auto</small>}</span> : null}</td>
-        </tr>;
-      })}</tbody>
-    </table><datalist id="oy-ksections">{sections.map(item => <option key={item} value={item}/>)}</datalist></div> : <p className="hb-empty">Bu filtrda yozuv yo‘q.</p>}
-
-    {!closed && <div className="oy-foot">
-      {selected.length > 1 && <button type="button" className="btn-ghost" onClick={mergeSelected}>⧉ {selected.length} tasini bitta qatorga birlashtirish</button>}
-      {noSection > 0 && <span className="hb-note">{noSection} ta “Ha” yozuvda bo‘lim tanlanmagan</span>}
-      {message && <span className="hb-error" role="status">{message}</span>}
-      <button type="button" className="btn-g" disabled={pending || !transfer.length} onClick={() => run(async () => {
-        const result = await transferKassa(ym, transfer);
-        setGroups([]); setSelected([]);
-        return result.ok ? `${result.created} ta qator o‘tkazildi${result.skipped.length ? ` · ${result.skipped.length} ta o‘tkazib yuborildi` : ""}` : result.error;
-      })}><BusyLabel busy={pending}>✓ {transfer.length} ta qatorni hisobotga o‘tkazish ({money(transferUsd)} $)</BusyLabel></button>
-    </div>}
-  </article>;
+    {shown.length ? <ul className="oy-ncards">{shown.map(view => {
+      const off = view.status === "excluded", written = !!view.rowId, ruled = !!view.categoryId && rules.includes(view.categoryId);
+      return <li key={view.entryId} className={`oy-ncard ${view.status}`}>
+        <time className="hb-date">{view.occurredAt ? dateText(view.occurredAt).slice(0, 5) : "—"}</time>
+        <div className="oy-nnote"><b>{view.note || "—"}</b>{view.category && <span className="oy-tag">{view.category}</span>}</div>
+        <div className="oy-nsum">{view.currency === "UZS" ? <><b>{money(view.amount)} so‘m</b><small>≈ ${view.usd === null ? "—" : money(view.usd)}</small></> : <b>${money(view.amount)}</b>}</div>
+        {off ? <span/> : <select className="hb-select" value={picked[view.entryId] ?? view.section ?? NAQD_SECTION} disabled={closed || pending} aria-label={`${view.note} — bo‘lim`}
+          onChange={event => { setPicked({ ...picked, [view.entryId]: event.target.value }); if (written) decide(view, true, event.target.value); }}>
+          {[...new Set([NAQD_SECTION, ...sections, view.section ?? NAQD_SECTION])].map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
+        </select>}
+        <div className="oy-nbtns">
+          {view.status === "pending" || view.status === "included" ? <>
+            <button type="button" className="btn-g" disabled={closed || pending} onClick={() => decide(view, true)}>✓ Hisobotga</button>
+            <button type="button" className="btn-ghost" disabled={closed || pending} onClick={() => decide(view, false)}>✗ Meniki emas</button>
+          </> : <>
+            <span className={off ? "hb-dim" : "oy-ok"}>{off ? "✗ Meniki emas" : "✓ Hisobotda"}{view.auto && " (qoida)"}</span>
+            {(view.status === "changed" || view.status === "deleted") && <button type="button" className="hb-link" disabled={closed || pending} onClick={() => run(() => reconfirmKassa(view.rowId!))}>
+              <span className="oy-pill red">{view.status === "deleted" ? "o‘chirildi" : "o‘zgardi"}</span> qayta tasdiqlash</button>}
+            <button type="button" className="btn-ghost" disabled={closed || pending} onClick={() => decide(view, null)}>↺ qaytarish</button>
+            {!ruled && view.categoryId && view.category && <button type="button" className="hb-link" disabled={pending}
+              onClick={() => run(() => setKassaRule(view.categoryId!, !off, off ? null : picked[view.entryId] ?? view.section))}>⚙ Qoida: «{view.category}» = {off ? "Meniki emas" : "Hisobotga"}</button>}
+          </>}
+        </div>
+      </li>;
+    })}</ul> : <p className="hb-empty">Bu filtrda yozuv yo‘q.</p>}
+  </section>;
 }
 
 /** Sozlamalar: one CHIQIM category's rule — none / doim Yo'q / doim Ha + section → setKassaRule. */
