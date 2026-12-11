@@ -100,6 +100,16 @@ async function deliver(bot, body, secret = "s3cret") {
   return result.status;
 }
 
+test("UCS supergroup: -1004458411457 is saved as UCS, also with the old basic-group id in the settings; a migration notice saves nothing", async () => {
+  for (const ucsChatId of [null, "-4458411457"]) {
+    const { db, messages } = fakeDb({ ucsChatId }), bot = core.createSehBot({ db, secret: "s3cret" });
+    await deliver(bot, update(-4458411457, "x", { migrate_to_chat_id: -1004458411457 }));
+    assert.equal(messages.length, 0);
+    await deliver(bot, update(-1004458411457, "A1 = 1ta\nTohir aka oldi"));
+    assert.deepEqual(messages.map(m => [m.source, m.chatId]), [["UCS", "-1004458411457"]]);
+  }
+});
+
 test("webhook: secret, other chats ignored, no duplicates, edits rewrite rows and keep unchanged kirim marks", async () => {
   const { db, messages, items } = fakeDb(), bot = core.createSehBot({ db, secret: "s3cret" });
   assert.equal(await deliver(bot, update(-4868250461, "A1 = 1ta\nTohir aka oldi"), "wrong"), 401);

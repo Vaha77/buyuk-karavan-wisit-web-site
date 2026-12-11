@@ -12,7 +12,9 @@ export type Row = { docDate: Date; name: string; normName: string; qty: number; 
 export type Parsed = { status: "OK" | "CHECK" | "SKIP"; items: Row[] };
 /** What the AI returns; every number is checked against the text before it is used. */
 export type AiRow = { date: string | null; name: string; qty: number | null; unit: string | null; direction: Direction | null; person: string | null };
-export const DEFAULT_CHATS = { SEH: "-4868250461", UCS: "-4458411457" } as const;
+export const DEFAULT_CHATS = { SEH: "-4868250461", UCS: "-1004458411457" } as const;
+/** UCS was a basic group before it became a supergroup: both ids are UCS, whichever one the settings hold. */
+const UCS_IDS: string[] = [DEFAULT_CHATS.UCS, "-4458411457"];
 
 const TZ = 5 * 3_600_000; // Tashkent
 const NL = "(?!\\p{L})"; // \b is ASCII-only in JS: the end of a (Cyrillic) word
@@ -223,7 +225,7 @@ export async function setKirim(db: Pick<PrismaClient, "sehItem">, id: string, us
   return db.sehItem.updateMany({ where: { id, kirimAt: null }, data: { kirimAt: new Date(), kirimById: userId, kirimPrice: price, kirimSum, buyer: String(rawBuyer ?? "").trim().slice(0, 120).trim() || null } });
 }
 
-type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string };
+type TgMessage = { message_id: number; date: number; edit_date?: number; chat: { id: number; type?: string }; from?: { id?: number; first_name?: string; last_name?: string; username?: string }; text?: string; caption?: string; migrate_to_chat_id?: number };
 export type SehUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage };
 
 const LABEL = { SEH: "BK Seh", UCS: "UCS" } as const;
@@ -303,9 +305,10 @@ export function createSehBot(deps: {
     if (!message?.chat || typeof message.message_id !== "number") return { status: 200 };
     // Private chat: only "/start <one-time code>" from the site's "Shaxsiy xabarni ulash"; anyone else gets no answer.
     if (message.chat.type === "private") return { status: 200, run: update?.message?.text?.startsWith("/start ") ? () => link(message) : undefined };
+    if (message.migrate_to_chat_id) { console.log("Seh group migrated to a supergroup", { from: message.chat.id, to: message.migrate_to_chat_id }); return { status: 200 }; }
     const chat = String(message.chat.id), { seh, ucs } = await chats();
     // One chat set for both would put UCS rows under Seh: nothing is saved until the settings are fixed.
-    const source: Source | null = seh === ucs ? null : chat === seh ? "SEH" : chat === ucs ? "UCS" : null;
+    const source: Source | null = seh === ucs ? null : chat === seh ? "SEH" : chat === ucs || (UCS_IDS.includes(ucs) && UCS_IDS.includes(chat)) ? "UCS" : null;
     if (!source) return { status: 200 };
     return { status: 200, run: () => save(source, message, !update!.message) };
   }
