@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { BusyLabel, DownloadButton, PendingArea } from "@/components/admin/feedback";
 import { usd } from "@/lib/seh-kirim/price";
 import type { Side } from "@/lib/hisobot/core";
-import { bossRow, dateText } from "@/lib/hisobot/live";
+import { bossRow, dateText, hideEmptySections } from "@/lib/hisobot/live";
 import { addQuick, addRow, createMonth, deleteRow, moveRow, reopenMonth, setBuyer, updateRow } from "./actions";
 
 type Row = {
@@ -77,7 +77,8 @@ export function MonthView({ month, picker, newYm, rows, astatkaId, hasLater, lab
 
   const query = text.trim().toLowerCase();
   const column = (side: Side) => {
-    const list = rows.filter(row => row.side === side && row.id !== astatkaId && (!query || `${row.dateText ?? ""} ${row.name} ${row.note ?? ""}`.toLowerCase().includes(query)));
+    const found = rows.filter(row => row.side === side && row.id !== astatkaId && (!query || `${row.dateText ?? ""} ${row.name} ${row.note ?? ""}`.toLowerCase().includes(query)));
+    const list = side === "CHIQIM" ? hideEmptySections(found, editing) : found;
     const kimga = !boss && side === "KIRIM", cols = kimga ? 6 : 5;
     return <section className={`hb-panel hb-side ${side === "KIRIM" ? "kirim" : "chiqim"}`}>
       <header className="hb-side-head"><h2>{side === "KIRIM" ? "📥 KIRIM" : "📤 CHIQIM"}</h2>

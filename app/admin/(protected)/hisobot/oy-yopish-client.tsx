@@ -4,7 +4,7 @@
 import { useState, useTransition } from "react";
 import { BusyLabel } from "@/components/admin/feedback";
 import { formatCount } from "@/components/ui/aurora";
-import { NAQD_SECTION, type Currency } from "@/lib/hisobot/kassa";
+import { naqdDefault, type Currency } from "@/lib/hisobot/kassa";
 import { dateText, type IssueStatus, type KassaCheck } from "@/lib/hisobot/live";
 import { closeMonth, decideNaqd, reconfirmKassa, reopenMonth, setBuyer, setIssue, setKassaRule, setMonthRate } from "./actions";
 
@@ -87,9 +87,9 @@ export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: str
         {off ? <span/> : other[view.entryId] ? <input className="oy-input" list="oy-naqd-others" autoFocus defaultValue="" placeholder="Bo‘lim qidirish yoki yangi nom…" maxLength={120}
           disabled={closed || pending} aria-label={`${view.note} — boshqa bo‘lim`} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
           onBlur={event => { const value = event.target.value.trim(); setOther({ ...other, [view.entryId]: false }); if (value) pick(view, value); }}/>
-        : <select className="hb-select" value={picked[view.entryId] ?? view.section ?? NAQD_SECTION} disabled={closed || pending} aria-label={`${view.note} — bo‘lim`}
+        : <select className="hb-select" value={picked[view.entryId] ?? naqdDefault(view)} disabled={closed || pending} aria-label={`${view.note} — bo‘lim`}
           onChange={event => event.target.value === OTHER ? setOther({ ...other, [view.entryId]: true }) : pick(view, event.target.value)}>
-          {[...new Set([...sections.main, picked[view.entryId] ?? view.section ?? NAQD_SECTION])].map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
+          {[...new Set([...sections.main, picked[view.entryId] ?? naqdDefault(view)])].map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
           <option value={OTHER}>Boshqa…</option>
         </select>}
         <div className="oy-nbtns">
