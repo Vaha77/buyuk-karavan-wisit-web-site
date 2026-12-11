@@ -4,11 +4,20 @@
 import { useState, useTransition } from "react";
 import { BusyLabel } from "@/components/admin/feedback";
 import { formatCount } from "@/components/ui/aurora";
-import { naqdDefault, type Currency } from "@/lib/hisobot/kassa";
+import type { Side } from "@/lib/hisobot/core";
+import { naqdDefault, sectionOptions, type Currency } from "@/lib/hisobot/kassa";
 import { dateText, type IssueStatus, type KassaCheck } from "@/lib/hisobot/live";
-import { closeMonth, decideNaqd, reconfirmKassa, reopenMonth, setBuyer, setIssue, setKassaRule, setMonthRate } from "./actions";
+import { addSection, closeMonth, decideNaqd, reconfirmKassa, reopenMonth, setBuyer, setIssue, setKassaRule, setMonthRate } from "./actions";
 
-const OTHER = "\u0000other";
+export const NEW_SECTION = "\u0000new";
+/** A select's "+ Yangi bo'lim…": the name asked, added to Sozlamalar → Bo'limlar (or the same one un-archived); null = cancelled. */
+export async function askSection(side: Side) {
+  const name = prompt("Yangi bo‘lim nomi:")?.trim();
+  if (!name) return null;
+  const result = await addSection(side, name);
+  if (!result.ok) alert(result.error);
+  return result.ok ? result.name : null;
+}
 const ISSUE: Record<IssueStatus, string> = { SAVOL: "Savol berildi", JAVOB_YOQ: "Javob yo‘q", QAYTARILDI: "Qaytarildi sehga", TOPILMADI: "Topilmadi", KIRIM: "Kirim qildim" };
 const TONE: Record<IssueStatus, string> = { SAVOL: "warn", JAVOB_YOQ: "red", QAYTARILDI: "lime", TOPILMADI: "red", KIRIM: "lime" };
 
@@ -61,9 +70,9 @@ const money = (value: number) => formatCount(value);
 
 /** "💵 Naqd chiqim": one card per kassa chiqim — "✓ Hisobotga" writes the CHIQIM row at once (no second step), "✗ Meniki emas",
  *  "↺ qaytarish"; a section change moves a written row; "⚙ Qoida" makes the category's choice standing (HisobotKassaRule). */
-export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: string; rate: number | null; closed: boolean; sections: { main: string[]; others: string[] }; views: View[]; rules: string[] }) {
+export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: string; rate: number | null; closed: boolean; sections: string[]; views: View[]; rules: string[] }) {
   const [pending, start] = useTransition(), [filter, setFilter] = useState<Filter>("pending"), [message, setMessage] = useState("");
-  const [picked, setPicked] = useState<Record<string, string>>({}), [other, setOther] = useState<Record<string, boolean>>({});
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const pick = (view: View, section: string) => { setPicked({ ...picked, [view.entryId]: section }); if (view.rowId && section.trim()) decide(view, true, section); };
   const run = (task: () => Promise<{ ok: boolean; error?: string }>) => start(async () => { const result = await task(); setMessage(result.ok ? "" : result.error ?? "Saqlanmadi"); });
   const decide = (view: View, include: boolean | null, section?: string) => run(() => decideNaqd(ym, view.entryId, { include, section: section ?? picked[view.entryId] ?? view.section }));
@@ -79,18 +88,15 @@ export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: str
       {message && <span className="hb-error" role="alert">{message}</span>}
     </div>
     {shown.length ? <ul className="oy-ncards">{shown.map(view => {
-      const off = view.status === "excluded", ruled = !!view.categoryId && rules.includes(view.categoryId);
+      const off = view.status === "excluded", options = sectionOptions(sections, picked[view.entryId] ?? naqdDefault(view)), ruled = !!view.categoryId && rules.includes(view.categoryId);
       return <li key={view.entryId} className={`oy-ncard ${view.status}`}>
         <time className="hb-date">{view.occurredAt ? dateText(view.occurredAt).slice(0, 5) : "—"}</time>
         <div className="oy-nnote"><b>{view.note || "—"}</b>{view.category && <span className="oy-tag">{view.category}</span>}</div>
         <div className="oy-nsum">{view.currency === "UZS" ? <><b>{money(view.amount)} so‘m</b><small>≈ ${view.usd === null ? "—" : money(view.usd)}</small></> : <b>${money(view.amount)}</b>}</div>
-        {off ? <span/> : other[view.entryId] ? <input className="oy-input" list="oy-naqd-others" autoFocus defaultValue="" placeholder="Bo‘lim qidirish yoki yangi nom…" maxLength={120}
-          disabled={closed || pending} aria-label={`${view.note} — boshqa bo‘lim`} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
-          onBlur={event => { const value = event.target.value.trim(); setOther({ ...other, [view.entryId]: false }); if (value) pick(view, value); }}/>
-        : <select className="hb-select" value={picked[view.entryId] ?? naqdDefault(view)} disabled={closed || pending} aria-label={`${view.note} — bo‘lim`}
-          onChange={event => event.target.value === OTHER ? setOther({ ...other, [view.entryId]: true }) : pick(view, event.target.value)}>
-          {[...new Set([...sections.main, picked[view.entryId] ?? naqdDefault(view)])].map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
-          <option value={OTHER}>Boshqa…</option>
+        {off ? <span/> : <select className="hb-select" value={options.value} disabled={closed || pending} aria-label={`${view.note} — bo‘lim`}
+          onChange={event => event.target.value === NEW_SECTION ? void askSection("CHIQIM").then(name => name && pick(view, name)) : pick(view, event.target.value)}>
+          {options.names.map(name => <option key={name} value={name}>Bo‘lim: {name}</option>)}
+          <option value={NEW_SECTION}>+ Yangi bo‘lim…</option>
         </select>}
         <div className="oy-nbtns">
           {view.status === "pending" || view.status === "included" ? <>
@@ -107,7 +113,6 @@ export function NaqdList({ ym, rate, closed, sections, views, rules }: { ym: str
         </div>
       </li>;
     })}</ul> : <p className="hb-empty">Bu filtrda yozuv yo‘q.</p>}
-    <datalist id="oy-naqd-others">{sections.others.map(name => <option key={name} value={name}/>)}</datalist>
   </section>;
 }
 

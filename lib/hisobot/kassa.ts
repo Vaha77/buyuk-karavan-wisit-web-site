@@ -1,6 +1,6 @@
 // "Kassa chiqimlari filtri" (Oy yopish), pure (tests/hisobot-live.test.mjs): each kassa chiqim of the month → yes / no for the
 // hisobot, so'm → $ at the month's rate, the Excel-style text, merging and the "o'zgardi" check. KassaEntry is never changed.
-import { sectionKey, type KassaCheck } from "./live";
+import { CHIQIM_SECTION, SEH_SECTION, sectionKey, type KassaCheck } from "./live";
 export { sectionKey };
 
 export type Currency = "USD" | "UZS";
@@ -89,11 +89,14 @@ export function naqdStep(view: Pick<KassaView, "section" | "rowId" | "note">, ch
 }
 /** On every Naqd / Oylik load: decided "yes" (by hand before this tab, or by a category rule) but not written yet → written now. */
 export const naqdToWrite = (views: KassaView[]) => views.filter(view => view.status === "included").map(view => ({ entryIds: [view.entryId], section: naqdDefault(view) }));
-/** The Naqd bo'lim select (names merged by sectionKey; old rows keep their names): Naqd (kassa), Yo'lkira, this month's CHIQIM sections, then the 10 with the most rows in `recent` (the last
- *  3 months' CHIQIM rows in month + position order); every other name (`all`) goes to "Boshqa…". Duplicates show once. */
-export function sectionChoices(recent: Array<{ ym: string; isSection: boolean; name: string }>, ym: string, all: string[]) {
-  const label = new Map([NAQD_SECTION, YOLKIRA].map(name => [sectionKey(name), name] as const)), used = new Map<string, number>(), mine: string[] = [];
-  const tidy = (name: string) => name.trim().replace(/\s+/g, " ").replace(/[\d\s.,$]+$/, "") || name.trim();
+const tidy = (name: string) => name.trim().replace(/\s+/g, " ").replace(/[\d\s.,$]+$/, "").slice(0, 120) || name.trim().slice(0, 120);
+/** "standart" / "avto" sections: always in the list, never renamed or archived. */
+export const FIXED_SECTIONS: Record<"KIRIM" | "CHIQIM", string[]> = { CHIQIM: [NAQD_SECTION, ...Object.values(CHIQIM_SECTION)], KIRIM: Object.values(SEH_SECTION) };
+/** Sozlamalar → Bo'limlar, seeded once per side: (CHIQIM: Naqd (kassa), Yo'lkira), this month's sections, the 10 with the most rows
+ *  in `recent` (the side's rows of the last 3 months, month + position order), the fixed ones; merged by sectionKey. used = rows per key. */
+export function sectionSeed(recent: Array<{ ym: string; isSection: boolean; name: string }>, ym: string, side: "KIRIM" | "CHIQIM") {
+  const first = side === "CHIQIM" ? [NAQD_SECTION, YOLKIRA] : [], label = new Map([...first, ...FIXED_SECTIONS[side]].map(name => [sectionKey(name), name] as const));
+  const used = new Map<string, number>(), mine: string[] = [];
   let header = "", month = "";
   for (const row of recent) {
     if (row.ym !== month) { month = row.ym; header = ""; }
@@ -102,8 +105,18 @@ export function sectionChoices(recent: Array<{ ym: string; isSection: boolean; n
     else if (header) used.set(header, (used.get(header) ?? 0) + 1);
   }
   const top = [...used].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([key]) => key);
-  const main = [...new Set([sectionKey(NAQD_SECTION), sectionKey(YOLKIRA), ...mine, ...top])].filter(Boolean);
-  const others = new Map<string, string>();
-  for (const name of all) if (!main.includes(sectionKey(name)) && !others.has(sectionKey(name)) && sectionKey(name)) others.set(sectionKey(name), tidy(name));
-  return { main: main.map(key => label.get(key)!), others: [...others.values()].sort((a, b) => a.localeCompare(b)) };
+  return { seed: [...new Set([...first.map(sectionKey), ...mine, ...top, ...FIXED_SECTIONS[side].map(sectionKey)])].filter(Boolean).map(key => label.get(key)!), used };
 }
+/** A select's options: the active list (by position) + the current value when it is not in it; value = the list's spelling of it. */
+export function sectionOptions(active: string[], current: string) {
+  const same = active.find(name => sectionKey(name) === sectionKey(current));
+  return { names: same || !current ? active : [...active, current], value: same ?? current };
+}
+/** "+ Qo'shish" / "+ Yangi bo'lim…": the same name (sectionKey) already in the list → that one (un-archived), else a new tidy name. */
+export const sectionAdd = (list: Array<{ id: string; name: string }>, name: string) => {
+  const same = list.find(item => sectionKey(item.name) === sectionKey(name));
+  return same ? { id: same.id, name: same.name } : { id: null, name: tidy(name) };
+};
+/** ✎ rename: the section headers / kassa links of open months under the old name (sectionKey); closed months keep theirs. */
+export const renameTargets = (items: Array<{ id: string; name: string | null; closed: boolean }>, old: string) =>
+  items.filter(item => !item.closed && item.name && sectionKey(item.name) === sectionKey(old)).map(item => item.id);

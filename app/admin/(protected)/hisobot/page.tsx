@@ -5,12 +5,12 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { getDb } from "@/lib/db";
 import { astatkaRow, CATEGORIES, categoryOf, nextYm, type Side } from "@/lib/hisobot/core";
 import { getMonthLive, listMonths, loadHisobot, monthHistory, pendingCounts } from "@/lib/hisobot/queries";
-import { ensureOpenMonth, naqdAuto, syncSehAll } from "@/lib/hisobot/sync";
+import { ensureOpenMonth, hisobotSections, naqdAuto, syncSehAll, type SectionList } from "@/lib/hisobot/sync";
 import { usd } from "@/lib/seh-kirim/price";
 import { sehMonth } from "@/lib/seh-kirim/queries";
 import { PageMotion } from "@/components/page-motion";
 import { MonthView } from "./month-view";
-import { CategorySelect, HisobotImport } from "./settings";
+import { CategorySelect, HisobotImport, SectionManager } from "./settings";
 import { HisobotStats } from "./stats";
 import { OyYopish } from "./oy-yopish";
 import { KassaRules } from "./kassa-rules";
@@ -35,6 +35,7 @@ export default async function HisobotPage({ searchParams }: { searchParams: Prom
   // The shown month: ?ym= when it exists, else the latest (ensureOpenMonth keeps it the current, open one).
   const ym = list.some(item => item.ym === search.ym) ? search.ym! : list.at(-1)?.ym ?? null;
   const [pending, kassa] = ym ? await Promise.all([pendingCounts(ym), naqdAuto(getDb(), user, ym)]) : [null, null];
+  const sections = view === "oy" || view === "stats" ? null : await hisobotSections(getDb());
   const cash = kassa?.views.filter(item => item.status === "pending").length ?? 0, issues = (pending?.all ?? 0) + cash;
   const href = (patch: Partial<Search>) => {
     const params = new URLSearchParams(Object.entries({ view: view === "month" ? undefined : view, ym: search.ym, mode: search.mode, ...patch }).filter((pair): pair is [string, string] => !!pair[1]));
@@ -52,18 +53,18 @@ export default async function HisobotPage({ searchParams }: { searchParams: Prom
       </nav>
     </header>
     {view === "stats" ? <HisobotStats params={search}/>
-      : view === "settings" ? <><Settings/><KassaRules/></>
+      : view === "settings" ? <><Settings lists={sections!}/><KassaRules sections={sections!.CHIQIM.active.map(item => item.name)}/></>
       : view === "naqd" ? ym ? <>
         <nav className="seg hb-view" aria-label="Oy">{[list[list.findIndex(item => item.ym === ym) - 1], null, list[list.findIndex(item => item.ym === ym) + 1]].map((item, at) => at === 1
           ? <span key="now" className="on">{label(ym)}</span> : item && <Link key={item.ym} href={href({ ym: item.ym })}>{at ? `${label(item.ym)} ▶` : `◀ ${label(item.ym)}`}</Link>)}</nav>
-        <Naqd ym={ym} user={user}/></> : <p className="hb-panel hb-empty">Hali oy yo‘q.</p>
+        <Naqd ym={ym} user={user} sections={sections!.CHIQIM.active.map(item => item.name)}/></> : <p className="hb-panel hb-empty">Hali oy yo‘q.</p>
       : view === "oy" ? ym ? <OyYopish ym={ym}/> : <p className="hb-panel hb-empty">Hali oy yo‘q.</p>
-      : <Month search={search} list={list} ym={ym} boss={boss} pending={pending}/>}
+      : <Month search={search} list={list} ym={ym} boss={boss} pending={pending} sections={sections!}/>}
     <PageMotion/>
   </div>;
 }
 
-async function Month({ search, list, ym, boss, pending }: { search: Search; list: Array<{ ym: string }>; ym: string | null; boss: boolean; pending: { SEH: number; UCS: number; all: number } | null }) {
+async function Month({ search, list, ym, boss, pending, sections }: { sections: Record<Side, SectionList>; search: Search; list: Array<{ ym: string }>; ym: string | null; boss: boolean; pending: { SEH: number; UCS: number; all: number } | null }) {
   const [{ months, chain }, live] = await Promise.all([loadHisobot(), ym ? getMonthLive(ym) : null]);
   const index = months.findIndex(month => month.ym === ym), totals = chain[index], newYm = months.length ? nextYm(months[months.length - 1].ym) : sehMonth().key;
   const q = search.q?.trim().slice(0, 100) ?? "";
@@ -71,12 +72,12 @@ async function Month({ search, list, ym, boss, pending }: { search: Search; list
     q ? getDb().hisobotRow.findMany({ where: { name: { contains: q, mode: "insensitive" } }, orderBy: [{ month: { ym: "desc" } }, { side: "asc" }, { position: "asc" }], take: 200, select: { id: true, side: true, dateText: true, name: true, total: true, month: { select: { ym: true } } } }) : [],
     search.tarix && ym ? monthHistory(ym) : null,
   ]);
-  const picker = list.map(item => ({ ym: item.ym, label: label(item.ym) }));
-  if (!live || !totals) return <MonthView month={null} picker={picker} newYm={newYm} rows={[]} astatkaId={null} hasLater={false} labels={null} boss={boss}/>;
+  const picker = list.map(item => ({ ym: item.ym, label: label(item.ym) })), names = { KIRIM: sections.KIRIM.active.map(item => item.name), CHIQIM: sections.CHIQIM.active.map(item => item.name) };
+  if (!live || !totals) return <MonthView month={null} picker={picker} newYm={newYm} rows={[]} astatkaId={null} hasLater={false} labels={null} boss={boss} sections={names}/>;
   const { month, rows } = live, start = astatkaRow(rows); // hidden in every month (only the first month counts it, as the astatka)
   const amount = (value: unknown) => value == null || value === "" ? null : usd(Number(value));
   return <>
-    <MonthView month={{ id: month.id, ym: month.ym, closed: month.closed, closedBy: month.closedBy }} picker={picker} newYm={newYm} rows={rows} astatkaId={start?.id ?? null} hasLater={index < months.length - 1} boss={boss} tarix={!!search.tarix}
+    <MonthView month={{ id: month.id, ym: month.ym, closed: month.closed, closedBy: month.closedBy }} picker={picker} newYm={newYm} rows={rows} astatkaId={start?.id ?? null} hasLater={index < months.length - 1} boss={boss} tarix={!!search.tarix} sections={names}
       labels={{ month: label(month.ym), next: label(nextYm(month.ym)) }}
       cards={<div className="hb-cards">
         <div className="hb-card" data-card><small>ASTATKA (oy boshi)</small><b>{usd(totals.astatka)}</b><span>{index ? `${label(months[index - 1].ym)} qoldig‘idan` : "Birinchi oy — ASTATKA qatoridan"}</span></div>
@@ -114,7 +115,7 @@ async function Month({ search, list, ym, boss, pending }: { search: Search; list
   </>;
 }
 
-async function Settings() {
+async function Settings({ lists }: { lists: Record<Side, SectionList> }) {
   const sections = await getDb().hisobotRow.findMany({ where: { isSection: true }, orderBy: [{ side: "asc" }, { name: "asc" }], select: { id: true, side: true, name: true, category: true } });
   // One line per distinct header name and side; the override is written to every row with that name.
   const groups = new Map<string, { side: Side; name: string; ids: string[]; category: string | null }>();
@@ -127,6 +128,7 @@ async function Settings() {
     groups.set(key, group);
   }
   return <>
+    <SectionManager lists={lists}/>
     <section className="hb-panel"><h2>Excel JSON’ni yuklash</h2><HisobotImport/></section>
     <section className="hb-panel">
       <h2>Bo‘limlar → turlar</h2>

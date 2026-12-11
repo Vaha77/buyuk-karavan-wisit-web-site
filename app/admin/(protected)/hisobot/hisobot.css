@@ -94,3 +94,10 @@
   .hb-view{width:100%;overflow-x:auto}.hb-view>a{padding:8px 10px}
   .hb-quick>*{flex:1 1 40%}.hb-quick .hb-quick-name{flex-basis:100%;order:-1}
 }
+/* Sozlamalar → 📂 Bo'limlar */
+.hb-seclist{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.hb-seclist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 10px;border:1px solid var(--bd);border-radius:12px}
+.hb-seclist li>span{display:flex;gap:6px;align-items:center}.hb-seclist .btn-ghost{min-width:36px;min-height:36px;padding:4px 8px}
+.hb-secadd{display:flex;gap:8px}.hb-secadd input{flex:1;min-width:0;font-size:16px}
+.hb-secarch{margin-top:10px}.hb-secarch summary{cursor:pointer;color:var(--mut)}.hb-secarch li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+@media (max-width:760px){.hb-secs .hb-cols{grid-template-columns:minmax(0,1fr)}}

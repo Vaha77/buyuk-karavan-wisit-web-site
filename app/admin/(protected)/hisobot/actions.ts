@@ -5,7 +5,8 @@ import { writeAudit } from "@/lib/audit/service";
 import { getDb } from "@/lib/db";
 import { CATEGORIES, compareJami, nextYm, parseImportMonth, type Side } from "@/lib/hisobot/core";
 import { loadHisobot } from "@/lib/hisobot/queries";
-import { ISSUE_STATUSES, canClose, isNamedHeader, ymOf, type IssueStatus } from "@/lib/hisobot/live";
+import { FIXED_SECTIONS, renameTargets, sectionAdd } from "@/lib/hisobot/kassa";
+import { ISSUE_STATUSES, canClose, isNamedHeader, sectionKey, ymOf, type IssueStatus } from "@/lib/hisobot/live";
 import { ensureOpenMonth, kassaRateChanged, loadKassaMonth, naqdDecide, placeAtEnd, recomputeKassaRow } from "@/lib/hisobot/sync";
 
 const done = () => revalidatePath("/admin/hisobot");
@@ -40,8 +41,8 @@ export async function importMonth(month: unknown, overwrite: boolean) {
   return { status: existing && !overwrite ? "skipped" as const : "saved" as const, comparison: compareJami(site, jami) };
 }
 
-/** "+ Kirim" / "− Chiqim" / "+ Bo'lim": an empty row at the end, or right after `afterPosition` (later rows move down). */
-export async function addRow(monthId: string, side: Side, isSection: boolean, afterPosition?: number) {
+/** "+ Kirim" / "− Chiqim" / "+ Bo'lim" (with its name): an empty row at the end, or right after `afterPosition` (later rows move down). */
+export async function addRow(monthId: string, side: Side, isSection: boolean, afterPosition?: number, name?: string) {
   const user = await requireRole("SUPER_ADMIN");
   if (!isSide(side) || (afterPosition !== undefined && !Number.isInteger(afterPosition))) return null;
   const db = getDb();
@@ -54,7 +55,7 @@ export async function addRow(monthId: string, side: Side, isSection: boolean, af
       position = afterPosition + 1;
       await tx.hisobotRow.updateMany({ where: { monthId, side, position: { gte: position } }, data: { position: { increment: 1 } } });
     }
-    return tx.hisobotRow.create({ data: { monthId, side, position, name: "", total: 0, isSection: isSection === true, createdById: user.id }, select: { id: true, position: true } });
+    return tx.hisobotRow.create({ data: { monthId, side, position, name: isSection ? String(name ?? "").trim().slice(0, 120) : "", total: 0, isSection: isSection === true, createdById: user.id }, select: { id: true, position: true } });
   });
   await writeAudit(user, { action: "CREATE", entityType: "HISOBOT_ROW", entityId: row.id, entityName: month.ym, summary: `Hisobot ${month.ym}: ${side === "KIRIM" ? "kirim" : "chiqim"} ${isSection ? "bo'limi" : "qatori"} qo'shildi` });
   done();
@@ -251,4 +252,67 @@ export async function reconfirmKassa(rowId: string) {
   const result = await recomputeKassaRow(getDb(), user, rowId);
   done();
   return result;
+}
+
+
+/** Sozlamalar → Bo'limlar "+ Qo'shish" / a select's "+ Yangi bo'lim…": the same name (sectionKey) is un-archived, else added last. */
+export async function addSection(side: Side, input: string) {
+  await requireRole("SUPER_ADMIN");
+  if (!isSide(side) || !String(input ?? "").trim()) return { ok: false as const, error: "Bo‘lim nomi kerak" };
+  const db = getDb(), list = await db.hisobotSection.findMany({ where: { side }, select: { id: true, name: true, position: true } }), found = sectionAdd(list, String(input));
+  if (found.id) await db.hisobotSection.update({ where: { id: found.id }, data: { archived: false } });
+  else await db.hisobotSection.create({ data: { side, name: found.name, position: Math.max(0, ...list.map(item => item.position)) + 1 } });
+  done();
+  return { ok: true as const, name: found.name };
+}
+
+const editable = async (id: string) => {
+  const section = await getDb().hisobotSection.findUnique({ where: { id: String(id) } });
+  return section && !FIXED_SECTIONS[section.side].some(name => sectionKey(name) === sectionKey(section.name)) ? section : null;
+};
+
+/** ✎: the new name also goes to the open months' headers, kassa links and kassa rules under the old one; closed months keep theirs. */
+export async function renameSection(id: string, input: string) {
+  const user = await requireRole("SUPER_ADMIN"), db = getDb(), section = await editable(id), name = String(input ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+  if (!section || !name) return { ok: false as const, error: "Bu bo‘lim o‘zgarmaydi" };
+  const others = await db.hisobotSection.findMany({ where: { side: section.side, id: { not: section.id } }, select: { id: true, name: true } });
+  if (sectionAdd(others, name).id) return { ok: false as const, error: "Bu nom ro‘yxatda bor" };
+  const chiqim = section.side === "CHIQIM";
+  const [headers, links, rules] = await Promise.all([
+    db.hisobotRow.findMany({ where: { side: section.side, isSection: true }, select: { id: true, name: true, month: { select: { closedAt: true } } } }),
+    chiqim ? db.hisobotKassaLink.findMany({ where: { section: { not: null } }, select: { id: true, section: true, month: { select: { closedAt: true } } } }) : [],
+    chiqim ? db.hisobotKassaRule.findMany({ where: { section: { not: null } }, select: { id: true, section: true } }) : [],
+  ]);
+  const rows = renameTargets(headers.map(row => ({ id: row.id, name: row.name, closed: !!row.month.closedAt })), section.name);
+  await db.$transaction([
+    db.hisobotSection.update({ where: { id: section.id }, data: { name } }),
+    db.hisobotRow.updateMany({ where: { id: { in: rows } }, data: { name } }),
+    db.hisobotKassaLink.updateMany({ where: { id: { in: renameTargets(links.map(link => ({ id: link.id, name: link.section, closed: !!link.month.closedAt })), section.name) } }, data: { section: name } }),
+    db.hisobotKassaRule.updateMany({ where: { id: { in: renameTargets(rules.map(rule => ({ id: rule.id, name: rule.section, closed: false })), section.name) } }, data: { section: name } }),
+  ]);
+  await writeAudit(user, { action: "UPDATE", entityType: "HISOBOT_SECTION", entityId: section.id, entityName: name, summary: `Hisobot bo'limi "${section.name}" → "${name}" (ochiq oylarda ${rows.length} sarlavha)` });
+  done();
+  return { ok: true as const };
+}
+
+/** 🗄: hidden from the list and the selects; old rows keep their headers. */
+export async function archiveSection(id: string) {
+  const user = await requireRole("SUPER_ADMIN"), section = await editable(id);
+  if (!section) return;
+  await getDb().hisobotSection.update({ where: { id: section.id }, data: { archived: true } });
+  await writeAudit(user, { action: "UPDATE", entityType: "HISOBOT_SECTION", entityId: section.id, entityName: section.name, summary: `Hisobot bo'limi "${section.name}" arxivlandi` });
+  done();
+}
+
+/** ↑ / ↓: swaps the section with its active neighbour. */
+export async function moveSection(id: string, step: 1 | -1) {
+  await requireRole("SUPER_ADMIN");
+  const db = getDb(), section = await db.hisobotSection.findUnique({ where: { id: String(id) }, select: { side: true } });
+  if (!section || (step !== 1 && step !== -1)) return;
+  const list = await db.hisobotSection.findMany({ where: { side: section.side, archived: false }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true } });
+  const at = list.findIndex(item => item.id === id), to = at + step;
+  if (at < 0 || to < 0 || to >= list.length) return;
+  [list[at], list[to]] = [list[to], list[at]];
+  await db.$transaction(list.map((item, position) => db.hisobotSection.update({ where: { id: item.id }, data: { position } })));
+  done();
 }

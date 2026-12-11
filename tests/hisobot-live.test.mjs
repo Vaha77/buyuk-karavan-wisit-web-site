@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
+import { readFileSync } from "node:fs";
 
 register("./ts-resolve.mjs", import.meta.url);
 const live = await import("../lib/hisobot/live.ts");
@@ -185,13 +186,23 @@ test("Boss view: only sana, nomi, dona, narx, jami and the section flag", () => 
   assert.deepEqual(live.bossRow(row), { dateText: "03.12.30", name: "Br+20g uzi", qty: 1, price: 905, total: 905, isSection: false });
   for (const hidden of ["buyer", "source", "kirimAt", "late", "movedFrom", "lastEdit", "note", "groupDate"]) assert.equal(hidden in live.bossRow(row), false);
 });
-test("Naqd bo'lim select: Naqd (kassa) first, this month + top 10 of 3 months, duplicates merged, the rest under Boshqa", () => {
+test("Bo'limlar: seed (Naqd, Yo'lkira, this month, top 10, avto) merged by name; archive / new / rename; yolkira default; empty header hidden", () => {
   const rows = [["2030-10", "Bositxon Aka", 2], ["2030-11", "bositxon aka.", 1], ["2030-11", "Ijara", 3], ["2030-12", "Bositxon  aka", 0], ["2030-12", "Yangi", 0], ["2030-12", "Yolkiralar", 0]]
     .flatMap(([ym, name, n]) => [{ ym, isSection: true, name }, ...Array.from({ length: n }, () => ({ ym, isSection: false, name: "x" }))]);
-  const { main, others } = kassa.sectionChoices(rows, "2030-12", ["Bositxon Aka", "BOSITXON AKA", "Ijara.", "Avto", "avto ", "💵 Naqd (kassa)", "Yo'lkira 362,53$", "yo‘lkiralar."]);
-  assert.equal(main[0], kassa.NAQD_SECTION);
-  assert.deepEqual(main, [kassa.NAQD_SECTION, kassa.YOLKIRA, "Bositxon Aka", "Yangi", "Ijara"]);
-  assert.deepEqual(others, ["Avto"]);
+  const { seed, used } = kassa.sectionSeed(rows, "2030-12", "CHIQIM");
+  assert.deepEqual(seed, [kassa.NAQD_SECTION, kassa.YOLKIRA, "Bositxon Aka", "Yangi", "Ijara", ...kassa.FIXED_SECTIONS.CHIQIM.slice(1)]);
+  assert.equal(used.get(kassa.sectionKey("bositxon aka")), 3);
+  assert.equal(kassa.sectionKey("Yo'lkira 362,53$"), kassa.sectionKey("Yolkiralar"));
+  // archived → not in the select; the current value of an old row is kept, in the list's spelling when the same name
+  const active = [kassa.NAQD_SECTION, "Yo'lkira", "Ijara"];
+  assert.deepEqual(kassa.sectionOptions(active, "yo‘lkiralar."), { names: active, value: "Yo'lkira" });
+  assert.deepEqual(kassa.sectionOptions(active, "Eski"), { names: [...active, "Eski"], value: "Eski" });
+  // "+ Yangi bo'lim…": a new name is added (tidy), the same name (archived too) is reused
+  const list = [{ id: "a", name: "Yo'lkira" }];
+  assert.deepEqual(kassa.sectionAdd(list, "  Dacha   xarajat. "), { id: null, name: "Dacha xarajat" });
+  assert.deepEqual(kassa.sectionAdd(list, "YOLKIRALAR"), { id: "a", name: "Yo'lkira" });
+  // ✎ rename: open months only
+  assert.deepEqual(kassa.renameTargets([{ id: "open", name: "Yolkiralar", closed: false }, { id: "shut", name: "Yo'lkira", closed: true }, { id: "x", name: "Ijara", closed: false }, { id: "n", name: null, closed: false }], "Yo'lkira"), ["open"]);
   assert.equal(kassa.sectionKey(" Bositxon   AKA.. "), kassa.sectionKey("bositxon aka"));
   assert.equal(kassa.naqdDefault({ section: null, note: "Yolkira ucs 2 res" }), kassa.YOLKIRA);
   assert.equal(kassa.naqdDefault({ section: null, note: "yo‘l kira" }), kassa.YOLKIRA);
@@ -200,4 +211,11 @@ test("Naqd bo'lim select: Naqd (kassa) first, this month + top 10 of 3 months, d
   const rowsOf = list => list.map(([id, isSection, total = 0]) => ({ id, isSection, total }));
   const shown = live.hideEmptySections(rowsOf([["naqd", true], ["ijara", true], ["r1", false, 5], ["new", true], ["last", true]]), "new");
   assert.deepEqual(shown.map(row => row.id), ["ijara", "r1", "new"]);
+  // the selects: only the active list + "+ Yangi bo'lim…", which adds and picks the name at once
+  const naqd = readFileSync(new URL("../app/admin/(protected)/hisobot/oy-yopish-client.tsx", import.meta.url), "utf8");
+  assert.match(naqd, /askSection\("CHIQIM"\)\.then\(name => name && pick\(view, name\)\)/);
+  assert.match(naqd, /sectionOptions\(sections, /);
+  const month = readFileSync(new URL("../app/admin/(protected)/hisobot/month-view.tsx", import.meta.url), "utf8");
+  assert.match(month, /sections\[side\]\.map\(name => <option/);
+  assert.match(month, /<option value=\{NEW_SECTION\}>\+ Yangi bo‘lim…<\/option>\s*<\/select>/);
 });
